@@ -395,7 +395,7 @@ async function imageDataUrl(file){
 }
 
 function start(d){S=d&&d.v===3?d:SEED();
- if(!(d&&d.v===3)){makeInvoices('l1');const i=S.inv.find(x=>x.lead==='l1');if(i)S.pays.push({inv:i.id,amt:i.amt,date:day(-55),mode:'Bank transfer',ref:'UTR8812'});S.released['u2|l1|0']=day(-45);S.log=[{ts:day(-1)+' 17:40',u:'u6',a:'Completed WhatsApp with Bharathi Vidyalaya: Sent; principal liked it'},{ts:day(-1)+' 11:05',u:'u4',a:'Added lead Sunrise Model School'},{ts:day(-5)+' 10:20',u:'u4',a:'Added lead Vignan Public School and assigned to Ravi Kumar'},{ts:day(-45)+' 12:00',u:'u1',a:'Released payout Ravi Kumar · Sri Vidya School · MoU signed'}]}
+ if(!(d&&d.v===3)){S.users=S.users.filter(u=>u.id==='u1');S.leads=[];S.fu=[];S.quotes=[];S.inv=[];S.pays=[];S.released={};S.log=[]}
  fillMe();if(d?.me)$('me').value=d.me;if(d?.view)view=d.view;render()}
 /* ---- server sync (Cloudflare D1) ---- */
 let rev=0,timer=null,last='',online=false;
