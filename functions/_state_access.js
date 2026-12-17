@@ -87,10 +87,13 @@ export function visibleState(state, actor) {
 
   result.leads = leads;
   result.fu = state.fu.filter(item => leadIds.has(item.lead));
-  result.quotes = has(actor, 'quotes') ? state.quotes.filter(item => leadIds.has(item.lead)) : [];
-  result.inv = has(actor, 'invoices') ? state.inv.filter(item => leadIds.has(item.lead)) : [];
+  // A school login sees (read-only) its own quotations, except ones still awaiting discount
+  // approval, and its own invoices and payments.
+  result.quotes = has(actor, 'quotes') ? state.quotes.filter(item => leadIds.has(item.lead))
+    : ownLead ? state.quotes.filter(item => item.lead === ownLead && item.status !== 'Pending approval') : [];
+  result.inv = has(actor, 'invoices') || ownLead ? state.inv.filter(item => leadIds.has(item.lead)) : [];
   const invoiceIds = new Set(result.inv.map(item => item.id));
-  result.pays = has(actor, 'invoices') ? state.pays.filter(item => invoiceIds.has(item.inv)) : [];
+  result.pays = has(actor, 'invoices') || ownLead ? state.pays.filter(item => invoiceIds.has(item.inv)) : [];
   result.released = teamManager
     ? Object.fromEntries(Object.entries(state.released).filter(([key]) => {
       const [userId, leadId] = key.split('|');
