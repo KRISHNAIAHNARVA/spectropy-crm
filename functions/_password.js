@@ -1,5 +1,5 @@
 const enc = new TextEncoder();
-const ITERATIONS = 150000;
+const ITERATIONS = 100000;
 
 const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
 const unhex = value => Uint8Array.from(value.match(/.{2}/g) || [], pair => parseInt(pair, 16));
