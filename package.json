@@ -1,0 +1,12 @@
+{
+  "name": "spectropy-crm",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler pages dev",
+    "db:local": "wrangler d1 migrations apply spectropy-crm-db --local",
+    "db:remote": "wrangler d1 migrations apply spectropy-crm-db --remote"
+  },
+  "devDependencies": {
+    "wrangler": "^4.175.0"
+  }
+}

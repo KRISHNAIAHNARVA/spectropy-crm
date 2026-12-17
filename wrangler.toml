@@ -1,0 +1,8 @@
+name = "spectropy-crm"
+compatibility_date = "2025-01-01"
+pages_build_output_dir = "./public"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "spectropy-crm-db"
+database_id = "6bffaf3b-9f8f-430f-91aa-1ed92c0ea9c5"
