@@ -1,6 +1,9 @@
 import { emailValue, newTemporaryPassword } from '../_auth.js';
 import { hashPassword, passwordIterations } from '../_password.js';
-import { canManageTeam } from '../_state_access.js';
+import {
+  canManagePartnerTeam, canManageTeam, isPartnerSales, isScopedPartner, isSuperAdmin,
+  validAdminVisibility, visibleState
+} from '../_state_access.js';
 
 const PERMISSIONS = ['addLeads', 'allLeads', 'assign', 'quotes', 'approve', 'invoices', 'reports', 'catalog', 'team'];
 const defaults = {
@@ -10,23 +13,33 @@ const defaults = {
   Channel: ['addLeads', 'quotes'],
   Distributor: ['addLeads', 'quotes'],
   Freelancer: ['addLeads'],
-  School: []
+  School: [],
+  PartnerSales: ['addLeads', 'quotes', 'invoices', 'reports']
 };
 const roles = new Set(Object.keys(defaults));
 const failure = (error, status) => Response.json({ error }, { status });
 const getState = async env => env.DB.prepare('SELECT rev, data FROM crm_state WHERE id = 1').first();
 
 export async function onRequestGet({ env, data }) {
-  if (!canManageTeam(data.actor)) return failure('You do not have permission to manage accounts', 403);
+  if (!canManageTeam(data.actor) && !canManagePartnerTeam(data.actor))
+    return failure('You do not have permission to manage accounts', 403);
   const result = await env.DB.prepare(`SELECT user_id AS userId, email, must_change_password AS mustChangePassword
     FROM user_accounts ORDER BY display_name`).all();
   const state = await getState(env);
-  const schools = state ? JSON.parse(state.data).leads.map(({ id, school }) => ({ id, school })) : [];
-  return Response.json({ accounts: result.results, schools });
+  const visible = state ? visibleState(JSON.parse(state.data), data.actor) : null;
+  const visibleUserIds = new Set(visible?.users.map(user => user.id) || [data.actor.id]);
+  const schools = (visible?.leads || [])
+    .filter(lead => !lead.renewalOf)
+    .map(({ id, school }) => ({ id, school }));
+  return Response.json({
+    accounts: result.results.filter(account => visibleUserIds.has(account.userId)),
+    schools
+  });
 }
 
 export async function onRequestPost({ request, env, data }) {
-  if (!canManageTeam(data.actor)) return failure('You do not have permission to manage accounts', 403);
+  if (!canManageTeam(data.actor) && !canManagePartnerTeam(data.actor))
+    return failure('You do not have permission to manage accounts', 403);
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== 'object') return failure('Invalid account request', 400);
   if (body.action === 'reset') return resetAccount(body, env, data.actor);
@@ -48,6 +61,11 @@ async function createAccount(body, env, actor) {
   if (typeof body.userId === 'string') {
     user = state.users.find(item => item.id === body.userId);
     if (!user || user.id === 'u1') return failure('Select an eligible team member', 400);
+    if (isScopedPartner(user) && !isSuperAdmin(actor))
+      return failure('Only the Super Admin can set up Channel/Distributor logins', 403);
+    if (isPartnerSales(user) && !isSuperAdmin(actor) &&
+        (!canManagePartnerTeam(actor) || user.partnerId !== actor.id))
+      return failure('You can only manage logins for your own sales staff', 403);
   } else {
     const details = body.user;
     if (!details || typeof details !== 'object') return failure('Team member details are required', 400);
@@ -58,15 +76,28 @@ async function createAccount(body, env, actor) {
     if (!name || name.length > 100 || !roles.has(role) || phone.length > 40 ||
         !Number.isFinite(rate) || rate < 0 || rate > 100)
       return failure('Enter valid team member details', 400);
+    if (canManagePartnerTeam(actor) && role !== 'PartnerSales')
+      return failure('Channel partners and Distributors can only add their own sales staff', 403);
+    if (role === 'PartnerSales' && !canManagePartnerTeam(actor))
+      return failure('Partner sales staff must be added by their Channel partner or Distributor', 403);
     if (role === 'Admin' && actor.id !== 'u1')
       return failure('Only the Super Admin can add another administrator', 403);
+    if (isScopedPartner({ role }) && !isSuperAdmin(actor))
+      return failure('Only the Super Admin can add Channel partners and Distributors', 403);
+    const adminVisibility = isScopedPartner({ role })
+      ? details.adminVisibility ?? { mode: 'all', adminIds: [] }
+      : undefined;
+    if (adminVisibility && !validAdminVisibility(adminVisibility, state.users))
+      return failure('Choose valid Admins for Channel/Distributor visibility', 400);
     const lead = role === 'School' && typeof details.lead === 'string' ? details.lead : '';
-    if (role === 'School' && !state.leads.some(item => item.id === lead))
+    if (role === 'School' && !state.leads.some(item => item.id === lead && !item.renewalOf))
       return failure('Choose the school record for this login', 400);
     const permissions = Object.fromEntries(PERMISSIONS.map(key => [key, defaults[role].includes(key)]));
     user = {
       id: `u${crypto.randomUUID().replace(/-/g, '')}`, name, role, phone, rate,
-      active: true, perms: permissions, ...(role === 'School' ? { lead } : {})
+      active: true, perms: permissions, ...(role === 'School' ? { lead } : {}),
+      ...(role === 'PartnerSales' ? { partnerId: actor.id } : {}),
+      ...(adminVisibility ? { adminVisibility } : {})
     };
     state.users.push(user);
   }
@@ -117,6 +148,8 @@ async function resetAccount(body, env, actor) {
   const state = await getState(env);
   const user = state ? JSON.parse(state.data).users.find(item => item.id === body.userId) : null;
   if (!user) return failure('Team member not found', 404);
+  if (!visibleState(JSON.parse(state.data), actor).users.some(item => item.id === user.id))
+    return failure('Team member not found', 404);
   const account = await env.DB.prepare('SELECT user_id FROM user_accounts WHERE user_id = ?')
     .bind(user.id).first();
   if (!account) return failure('This team member does not have a login yet', 404);
