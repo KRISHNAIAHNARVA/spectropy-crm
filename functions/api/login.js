@@ -1,14 +1,23 @@
-import { makeToken } from '../_middleware.js';
+import { emailValue, findOrBootstrapSuperAdmin } from '../_auth.js';
+import { verifyPassword } from '../_password.js';
+import { makeUserToken } from '../_middleware.js';
+
 export async function onRequestPost({ request, env }) {
   const body = await request.json().catch(() => null);
-  const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const email = emailValue(body?.email);
   const password = typeof body?.password === 'string' ? body.password : '';
-  if (!env.SUPERADMIN_EMAIL || !env.SUPERADMIN_PASSWORD || !env.SESSION_SECRET)
+  if (!env.SESSION_SECRET)
     return Response.json({ error: 'Sign-in is unavailable. Please contact support.' }, { status: 503 });
-  if (email !== env.SUPERADMIN_EMAIL.trim().toLowerCase() || password !== env.SUPERADMIN_PASSWORD)
+
+  const account = await findOrBootstrapSuperAdmin(env, email, password);
+  if (!account || !(await verifyPassword(password, account.password_salt, account.password_hash, account.password_iterations)))
     return Response.json({ error: 'Incorrect email or password' }, { status: 401 });
-  const tok = await makeToken(env);
-  return Response.json({ ok: true }, {
+  const state = await env.DB.prepare('SELECT data FROM crm_state WHERE id = 1').first();
+  const user = state ? JSON.parse(state.data).users?.find(item => item.id === account.user_id) : null;
+  if (account.user_id !== 'u1' && (!user || !user.active))
+    return Response.json({ error: 'This account is inactive or unavailable' }, { status: 403 });
+  const tok = await makeUserToken(env, account.user_id);
+  return Response.json({ ok: true, mustChangePassword: !!account.must_change_password }, {
     headers: { 'Set-Cookie': `sp_session=${tok}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=1209600` }
   });
 }

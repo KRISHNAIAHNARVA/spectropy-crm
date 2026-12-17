@@ -2,11 +2,19 @@
   "name": "spectropy-crm",
   "private": true,
   "scripts": {
-    "dev": "wrangler pages dev",
+    "dev": "vite --host 127.0.0.1",
+    "dev:api": "wrangler pages dev dist --port 8788",
+    "build": "vite build",
     "db:local": "wrangler d1 migrations apply spectropy-crm-db --local",
     "db:remote": "wrangler d1 migrations apply spectropy-crm-db --remote"
   },
+  "dependencies": {
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1"
+  },
   "devDependencies": {
+    "@vitejs/plugin-react": "^4.6.0",
+    "vite": "^7.0.0",
     "wrangler": "^4.175.0"
   }
 }

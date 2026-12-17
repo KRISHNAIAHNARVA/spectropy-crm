@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="claude:search" content="A B2B sales CRM for an education company selling programmes to schools: product and service catalog with strength discounts, channel partners, distributors and freelancers, sales team permissions, school leads with assignment, daily follow-ups, reports, activity log, quotations, invoices and incentive and commission calculation with release rules. SPECTROPY blue-and-white branding." />
+    <title>SPECTROPY CRM</title>
+    <link rel="icon" type="image/png" href="/icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <dialog id="login">
+      <form id="lf" class="login-form">
+        <img class="login-logo" src="/spectropy-logo.png" alt="SPECTROPY logo" />
+        <h3>Welcome back</h3>
+        <p class="login-caption">Sign in to continue to SPECTROPY CRM.</p>
+        <label>User<input type="email" id="loginUser" autocomplete="username" placeholder="Email address" required /></label>
+        <label>Password<input type="password" id="pw" autocomplete="current-password" placeholder="Enter your password" required /></label>
+        <p id="lerr" class="sub" role="status" aria-live="polite"></p>
+        <button class="hot">Sign in</button>
+      </form>
+    </dialog>
+    <dialog id="forcePassword">
+      <form id="forceForm">
+        <h3 class="full">Set a new password</h3>
+        <p class="sub full">Your administrator gave you a temporary password. Create a new password to continue.</p>
+        <label class="full">Temporary password<input id="forceCurrent" type="password" autocomplete="current-password" required /></label>
+        <label class="full">New password<input id="forceNew" type="password" minlength="12" maxlength="128" autocomplete="new-password" required /></label>
+        <label class="full">Confirm new password<input id="forceConfirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required /></label>
+        <p id="forceError" class="sub full" role="status" aria-live="polite"></p>
+        <button class="hot full" type="submit">Change password and continue</button>
+      </form>
+    </dialog>
+    <dialog id="credentialDlg">
+      <div id="credentialContent"></div>
+      <div class="credential-actions"><button class="ghost" id="credentialClose" type="button">Done</button></div>
+    </dialog>
+    <dialog id="dlg"><form id="frm"></form></dialog>
+    <script>
+      new MutationObserver(() => {
+        for (const cell of document.querySelectorAll('.stack td:not([data-l])')) {
+          let index = 0, prior = cell;
+          while (prior = prior.previousElementSibling) index += prior.colSpan;
+          cell.dataset.l = cell.closest('table').rows[0].cells[index]?.textContent || '';
+        }
+      }).observe(document, { childList: true, subtree: true });
+    </script>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

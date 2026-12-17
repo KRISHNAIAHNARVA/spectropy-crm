@@ -1,112 +1,4 @@
-<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SPECTROPY CRM</title>
-<link rel="icon" type="image/png" href="/icon.png">
-<meta name="claude:search" content="A B2B sales CRM for an education company selling programmes to schools: product and service catalog with strength discounts, channel partners, distributors and freelancers, sales team permissions, school leads with assignment, daily follow-ups, reports, activity log, quotations, invoices and incentive and commission calculation with release rules. Switch logins between admin, staff, telecaller, partner and school roles. SPECTROPY blue-and-white branding.">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
-<style>
-:root{color-scheme:light dark;--bg:light-dark(#f1f7fc,#071a34);--ink:light-dark(#142b63,#eaf4ff);--card:light-dark(#fff,#10294a);--line:light-dark(#c5d9ef,#24466f);--mute:light-dark(#55708e,#a7bfd9);--hot:#0878be;--danger:#d83b52;--ok:#0a9f6e;--warn:#e88a00}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:'Space Grotesk',sans-serif;font-weight:500;line-height:1.1;margin:0}
-button,select,input,textarea{font:inherit;font-size:16px;color:inherit}
-button{cursor:pointer;border:0;border-radius:10px;padding:9px 14px;min-height:42px;background:var(--ink);color:var(--bg);font-weight:600}
-button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
-button.hot{background:var(--hot);color:#fff}button.sm{min-height:34px;padding:4px 10px;font-size:13px}
-input,select,textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-height:42px}
-input[type=checkbox]{width:22px;min-height:22px;accent-color:var(--hot)}
-:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
-.scroll{overflow-x:auto}a{color:inherit;text-decoration-color:var(--hot);text-underline-offset:3px}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style></head><body>
 
-<style>
-header{position:relative;z-index:30;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:10px clamp(16px,3vw,32px);background:#fff;color:#142b63;border-bottom:1px solid var(--line)}
-.brand-lockup{display:flex;align-items:center;gap:12px}
-.brand-logo{display:block;width:clamp(170px,22vw,230px);height:auto}
-.brand-product{border-left:1px solid #c5d9ef;padding-left:12px;font:600 16px/1 Inter,system-ui,sans-serif;letter-spacing:.08em;color:#0878be}
-.who{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.who select{width:auto;max-width:78vw;background:#fff;color:#142b63;border-color:#c5d9ef}
-.who select option,.who select optgroup{color:#142b63}
-.menu-toggle{display:grid;align-content:center;justify-items:center;gap:4px;width:46px;height:46px;padding:8px;background:#fff;color:#142b63;border:1px solid var(--line);border-radius:10px}
-.menu-toggle span{display:block;width:20px;height:2px;background:currentColor;border-radius:2px}
-.note{font-size:13px;color:var(--mute);padding:6px clamp(16px,3vw,32px)}
-nav{position:absolute;top:calc(100% + 6px);right:clamp(16px,3vw,32px);z-index:40;display:none;width:min(300px,calc(100vw - 32px));padding:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px #071a3430}
-nav.open{display:grid;gap:4px}
-nav button{width:100%;min-height:46px;padding:10px 12px;background:transparent;color:var(--ink);border:0;border-radius:9px;text-align:start}
-nav button:hover,nav button[aria-current=page]{background:var(--bg);color:var(--ink)}
-main{padding:6px clamp(16px,3vw,32px) 48px;max-width:1280px}
-</style>
-<header><div class="brand-lockup"><img class="brand-logo" src="/spectropy-logo.png" alt="SPECTROPY logo"><span class="brand-product">CRM</span></div>
-<div class="who"><label for="me" style="font-size:14px">Logged in as</label><select id="me"></select></div>
-<button id="menuToggle" class="menu-toggle" type="button" aria-label="Open menu" aria-controls="nav" aria-expanded="false"><span></span><span></span><span></span></button>
-<nav id="nav" aria-label="Main menu" aria-hidden="true"></nav></header>
-<div class="note" id="sync">Connecting…</div>
-<main id="main"></main>
-
-<style>
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;margin:12px 0 18px}
-.kpi{background:var(--card);border-radius:14px;padding:14px 16px}
-.kpi b{display:block;font:700 30px/1.1 'Space Grotesk',sans-serif}
-.kpi span{color:var(--mute);font-size:14px}.kpi.a b{color:var(--hot)}
-.row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:16px;margin-bottom:16px}
-.panel{background:var(--card);border-radius:14px;padding:16px 18px;margin-bottom:16px}
-.panel h3{font-size:19px;margin-bottom:10px}
-.bar{display:grid;grid-template-columns:9em 1fr 5em;gap:10px;align-items:center;margin:7px 0;font-size:14px}
-.bar i{display:block;height:13px;border-radius:7px;background:var(--hot);min-width:2px}
-.bar em{font-style:normal;text-align:end;font-weight:600}
-table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden;font-size:15px}
-th,td{text-align:start;padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-size:13px;color:var(--mute);font-weight:600}
-td.n,th.n{text-align:end;white-space:nowrap}
-.tag{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:600;background:var(--line);white-space:nowrap}
-.tag.g{background:var(--ok);color:#fff}.tag.r{background:var(--danger);color:#fff}.tag.y{background:var(--warn);color:#fff}
-.bar2{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin:12px 0}
-.bar2 h2{font-size:28px}
-.f{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.f input,.f select{width:auto}
-.sub{color:var(--mute);font-size:14px}
-dialog{border:0;border-radius:16px;padding:20px;width:min(640px,96vw);max-height:92vh;background:var(--card);color:var(--ink)}
-dialog::backdrop{background:#06222eaa}
-dialog form{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
-dialog label{font-size:14px;font-weight:600;display:grid;gap:4px}
-dialog .full{grid-column:1/-1}
-dialog .act{grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
-.empty{color:var(--mute);padding:18px;text-align:center}
-.perm td{text-align:center}.perm td:first-child{text-align:start}
-.stages{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0}
-.stages button{flex:1 1 90px;font-size:13px;min-height:36px;padding:4px 6px}
-.qrow{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;margin:6px 0;align-items:center}
-.contact-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
-.contact-actions a{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:8px;padding:3px 8px;color:var(--ink);font-size:12px;font-weight:600;text-decoration:none}
-.contact-actions a:hover{background:var(--bg);border-color:var(--hot)}
-.report-filters{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
-.report-filters label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
-.report-filters input{width:auto;min-width:150px}
-.report-actions{display:flex;gap:8px;flex-wrap:wrap}
-.report-chart{display:grid;gap:10px}
-.report-chart .bar{grid-template-columns:minmax(8em,1fr) minmax(5em,2fr) 4em}
-.report-table{margin-top:8px}
-.report-table td,.report-table th{white-space:nowrap}
-@media print{body{background:#fff!important;color:#111!important;font-size:10pt}header,nav,#sync,.report-filters,.report-actions,button,.contact-actions{display:none!important}main{max-width:none;padding:0}.panel,.kpi,table{break-inside:avoid;background:#fff!important;color:#111!important;box-shadow:none}.kpis{grid-template-columns:repeat(4,1fr)}.row2{grid-template-columns:1fr 1fr}.report-table{font-size:8pt}h2,h3{color:#142b63!important}}
-@media(max-width:600px){header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.brand-lockup{grid-column:1;grid-row:1;gap:8px}.brand-logo{width:clamp(150px,55vw,200px)}.brand-product{font-size:14px}.menu-toggle{grid-column:2;grid-row:1}.who{grid-column:1/-1;grid-row:2;width:100%;justify-content:space-between}.who select{flex:1;max-width:none;min-height:44px}nav{right:16px;width:min(320px,calc(100vw - 32px))}main{padding-bottom:24px}.qrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}}
-#login{inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:clamp(16px,4vw,36px);border-radius:0;background:radial-gradient(ellipse at 12% 10%,#dceeff 0,transparent 42%),linear-gradient(145deg,#f7fbff,#eaf3fc);color:#142b63}
-#login[open]{display:grid;place-items:center}
-#login::backdrop{background:#071a34}
-.login-form{grid-template-columns:1fr;gap:16px;width:min(420px,100%);padding:clamp(24px,5vw,40px);background:#fff;border:1px solid #d5e4f3;border-radius:22px;box-shadow:0 24px 70px #112c551f}
-.login-logo{display:block;width:min(300px,100%);height:auto;margin:0 auto 8px}
-.login-form h3{font-size:26px!important;text-align:start;color:#142b63}
-.login-caption{margin:-8px 0 2px;color:#55708e;font-size:14px}
-.login-form label{color:#263d63}
-.login-form input{background:#f8fbff;color:#142b63;border-color:#c5d9ef}
-.login-form button{width:100%;min-height:48px}
-#lerr{min-height:20px;margin:0}
-</style>
-<dialog id="login"><form id="lf" class="login-form"><img class="login-logo" src="/spectropy-logo.png" alt="SPECTROPY logo"><h3>Welcome back</h3><p class="login-caption">Sign in to continue to SPECTROPY CRM.</p><label>User<input type="email" id="loginUser" autocomplete="username" placeholder="Email address" required></label><label>Password<input type="password" id="pw" autocomplete="current-password" placeholder="Enter your password" required></label><p id="lerr" class="sub" role="status" aria-live="polite"></p><button class="hot">Sign in</button></form></dialog>
-<dialog id="dlg"><form id="frm"></form></dialog>
-
-<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
-<script>
 {
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -166,9 +58,9 @@ const SEED=()=>({v:3,
  quotes:[{id:'q1',lead:'l1',ver:1,date:day(-60),rows:[{p:'p1',grade:'6',n:160},{p:'p1',grade:'7',n:170},{p:'p1',grade:'8',n:170},{p:'p3',grade:'9',n:160},{p:'p3',grade:'10',n:160}],svc:['s1','s3'],special:'d1',status:'Accepted'}],
  inv:[],pays:[],released:{},
  log:[]});
-let S,view='dash',open=null,q='',menuOpen=false;
+let S,view='dash',open=null,q='',currentUserId='u1',accounts=[],teamSchools=[],profile={email:'',name:'',phone:'',avatarDataUrl:''},profileMessage='';
 const hot=window.claude?.hot;
-const me=()=>S.users.find(u=>u.id===$('me').value)||S.users[0];
+const me=()=>S.users.find(u=>u.id===currentUserId)||S.users[0];
 const can=k=>!!me().perms[k];
 const uName=id=>S.users.find(u=>u.id===id)?.name||'—';
 const phoneDigits=phone=>String(phone||'').replace(/\D/g,'');
@@ -210,23 +102,28 @@ function myLeads(){const u=me();if(u.role==='School')return S.leads.filter(l=>l.
 function tabs(){const u=me();if(u.role==='School')return[['dash','Overview'],['quotes','Quotations'],['inv','Invoices'],['fu','Follow-ups']];
  const t=[['dash','Dashboard'],['leads','Leads'],['fu','Follow-ups']];
  if(can('invoices')||can('allLeads'))t.push(['inv','Invoices']);
- if(u.rate||can('team'))t.push(['earn',isPartner(u)?'My commission':can('team')?'Incentives & commission':'My incentive']);
+ if(u.rate||(can('team')&&can('allLeads')))t.push(['earn',isPartner(u)?'My commission':can('team')?'Incentives & commission':'My incentive']);
  if(can('reports'))t.push(['rep','Reports'],['log','Activity log']);
  if(can('catalog'))t.push(['cat','Catalog & pricing']);
  if(can('team'))t.push(['part','Partners'],['team','Team & permissions']);
  return t}
 
-function fillMe(){const sel=$('me'),cur=sel.value||'u1';sel.innerHTML=Object.entries(ROLES).map(([r,l])=>{const us=S.users.filter(u=>u.role===r&&u.active);return us.length?`<optgroup label="${l}">${us.map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join('')}</optgroup>`:''}).join('');sel.value=S.users.some(u=>u.id===cur&&u.active)?cur:'u1'}
-let render=function(){const t=tabs();if(!t.some(x=>x[0]===view))view='dash';
- $('nav').innerHTML=t.map(([k,l])=>`<button type="button" data-v="${k}" aria-current="${k===view&&!open?'page':'false'}">${esc(l)}</button>`).join('');
- setMenuOpen(menuOpen);
- $('main').innerHTML=open?leadPage(L(open)):V[view]();}
-function setMenuOpen(open_){menuOpen=open_;$('nav').classList.toggle('open',open_);$('nav').setAttribute('aria-hidden',String(!open_));$('menuToggle').setAttribute('aria-expanded',String(open_));$('menuToggle').setAttribute('aria-label',open_?'Close menu':'Open menu')}
+function fillMe(){const sel=$('me'),u=S.users.find(x=>x.id===currentUserId)||S.users.find(x=>x.id==='u1');currentUserId=u.id;sel.innerHTML=`<option value="${esc(u.id)}">${esc(u.name)}</option>`;sel.value=u.id}
+let render=function(){const t=tabs();if(!t.some(x=>x[0]===view)&&view!=='profile')view='dash';
+ const action=renderActionMenu();
+ window.crmUI.update({navItems:t,activeView:view,userName:me().name,avatarUrl:profile.avatarDataUrl||'/icon.png',
+  dueCount:action.dueCount,actionHtml:action.html,mainHtml:open?leadPage(L(open)):V[view]()});}
 
 const kpi=(v,l,a)=>`<div class="kpi${a?' a':''}"><b>${v}</b><span>${l}</span></div>`;
-const bars=(rows,fmt=x=>x)=>{const m=Math.max(1,...rows.map(r=>r[1]));return rows.map(([k,v])=>`<div class="bar"><span>${esc(k)}</span><i style="width:${v/m*100}%"></i><em>${fmt(v)}</em></div>`).join('')};
-const stageTag=s=>`<span class="tag ${s==='Won'?'g':s==='Lost'?'r':''}">${s}</span>`;
+const chartColors=['a1','a2','b1','b2','c1','c2'];
+const bars=(rows,fmt=x=>x)=>{const m=Math.max(1,...rows.map(r=>r[1]));return rows.map(([k,v],i)=>`<div class="bar palette-${chartColors[i%chartColors.length]}"><span>${esc(k)}</span><i style="width:${v/m*100}%"></i><em>${fmt(v)}</em></div>`).join('')};
+const stageColors={New:'a2',Contacted:'b1',Meeting:'b2',Demo:'b1',Proposal:'c1',Negotiation:'c1',Won:'a1',Lost:'c2'};
+const stageTag=s=>`<span class="tag ${stageColors[s]||''}">${esc(s)}</span>`;
 const myFu=()=>{const ids=new Set(myLeads().map(l=>l.id));return S.fu.filter(f=>ids.has(f.lead)&&(can('allLeads')||me().role==='School'||f.by===me().id||L(f.lead)?.to===me().id))};
+function renderActionMenu(){const due=myFu().filter(f=>!f.done&&f.due<=today).sort((a,b)=>a.due.localeCompare(b.due)),earnTab=tabs().find(x=>x[0]==='earn'),earned=can('team')&&can('allLeads')?S.users.flatMap(u=>earnings(u.id)):earnings(me().id),eligible=earned.filter(x=>x.ok&&!x.rel).reduce((sum,x)=>sum+x.amt,0);
+ const notices=due.length?due.slice(0,5).map(f=>{const lead=L(f.lead);return `<a class="notification-item" href="#" data-open="${esc(f.lead)}"><span class="tag ${f.due<today?'r':''}">${f.due<today?'Overdue':'Due today'}</span><strong>${esc(lead?.school||'Lead')}</strong><span>${esc(f.note||'Follow-up')}</span></a>`}).join(''):'<p class="muted">No follow-ups due today.</p>';
+ const html=`<button type="button" class="action-menu-row" data-v="profile"><span>Profile</span><span class="muted">Account details and password</span></button><section class="action-section"><h3>Notifications <span class="muted">${due.length} due</span></h3>${notices}${due.length>5?'<button type="button" class="ghost sm" data-v="fu">View all follow-ups</button>':''}</section>${earnTab?`<button type="button" class="action-menu-row" data-v="earn"><span>${esc(earnTab[1])}</span><span class="muted">${inr(eligible)} eligible</span></button>`:''}<div class="menu-divider" role="separator"></div><button type="button" class="action-logout" data-logout="true">Log out</button>`;
+ return {html,dueCount:due.length}}
 
 const V={};
 V.dash=()=>{const u=me(),ls=myLeads(),fu=myFu().filter(f=>!f.done);
@@ -264,6 +161,16 @@ V.quotes=()=>{const l=myLeads()[0];return `<div class="bar2"><h2>Your quotations
 V.inv=()=>{const ids=new Set(myLeads().map(l=>l.id)),inv=S.inv.filter(i=>ids.has(i.lead)),tot=inv.reduce((a,b)=>a+b.amt,0),pd=inv.reduce((a,b)=>a+invPaid(b),0);
  return `<div class="bar2"><h2>Invoices & collections</h2></div><div class="kpis">${kpi(inr(tot),'invoiced')}${kpi(inr(pd),'collected')}${kpi(inr(tot-pd),'outstanding',1)}</div>${inv.length?invTable(inv):'<p class="empty">Invoices appear when a school accepts a quotation</p>'}`};
 V.fu=()=>{const f=myFu();return `<div class="bar2"><h2>Follow-ups</h2></div><div class="row2"><div class="panel"><h3>Open (${f.filter(x=>!x.done).length})</h3>${fuList(f.filter(x=>!x.done))}</div><div class="panel"><h3>Completed</h3>${fuList(f.filter(x=>x.done))}</div></div>`};
+V.profile=()=>`<div class="bar2"><div><h2>Profile</h2><p class="sub">Manage your sign-in and contact details.</p></div></div>
+ <div class="panel"><form id="profileForm" class="profile-form">
+ <div><img class="profile-avatar" src="${esc(profile.avatarDataUrl||'/icon.png')}" alt="Profile picture"><p class="profile-hint">Choose a picture; it will be resized before saving.</p><input type="file" id="avatarFile" accept="image/png,image/jpeg,image/webp" aria-label="Profile picture"></div>
+ <label>Name<input name="name" value="${esc(profile.name)}" maxlength="100" required autocomplete="name"></label>
+ <label>Email<input name="email" type="email" value="${esc(profile.email)}" maxlength="254" required autocomplete="username"></label>
+ <label>Contact<input name="phone" type="tel" value="${esc(profile.phone)}" maxlength="40" autocomplete="tel"></label>
+ <label>Current password<input name="currentPassword" type="password" autocomplete="current-password"></label>
+ <label>New password<input name="newPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password"><span class="profile-hint">Leave blank to keep your current password. New passwords must be at least 12 characters.</span></label>
+ <label>Confirm new password<input name="confirmPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password"></label>
+ <p id="profileMessage" class="sub" role="status" aria-live="polite">${esc(profileMessage)}</p><button class="hot" type="submit">Save profile</button></form></div>`;
 
 V.earn=()=>{const u=me(),all=can('team');const us=all?S.users.filter(x=>x.rate&&x.active):[u];
  const rows=us.flatMap(x=>earnings(x.id).map(e=>({...e,u:x})));const sum=f=>inr(rows.filter(f).reduce((a,b)=>a+b.amt,0));
@@ -358,14 +265,22 @@ V.cat=()=>`<div class="bar2"><h2>Catalog & pricing</h2></div>
  <div class="row2"><div class="panel"><h3>Collection schedule (invoices)</h3>${S.sched.map(s=>`<div class="bar"><span>${esc(s.label)}</span><i style="width:${s.pct}%"></i><em>${s.pct}% · +${s.days}d</em></div>`).join('')}</div>
  <div class="panel"><h3>Incentive / commission release</h3>${S.rel.map((r,k)=>`<div class="bar"><span>${esc(r.name)}</span><i style="width:${r.share}%"></i><em><input type="number" style="width:70px;min-height:32px;padding:2px 6px" data-rs="${k}" value="${r.share}" aria-label="Share">%</em></div>`).join('')}<label class="f" style="margin-top:8px">Release payouts every month on day <input type="number" min="1" max="28" id="rday" value="${S.releaseDay}" style="width:80px"></label></div></div>`;
 
-const peopleTable=list=>`<div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Login type</th><th>Phone</th><th class="n">Rate %</th><th>Active</th></tr></thead><tbody>${list.map(u=>`<tr><td><b>${esc(u.name)}</b></td><td>${ROLES[u.role]}</td><td>${esc(u.phone)}</td><td class="n">${u.role==='Admin'||u.role==='School'?'—':`<input type="number" step="0.5" style="width:80px" data-ur="${u.id}" value="${u.rate}" aria-label="Rate">`}</td><td>${u.id==='u1'?'':`<input type="checkbox" data-ua="${u.id}" ${u.active?'checked':''} aria-label="Active">`}</td></tr>`).join('')}</tbody></table></div>`;
+const accountCell=u=>{
+ const account=accounts.find(item=>item.userId===u.id);
+ if(!account)return `<button class="ghost sm" type="button" data-account="${esc(u.id)}">Set up login</button>`;
+ const invite=encodeURIComponent(`You are invited to SPECTROPY CRM. Sign in with ${account.email} at ${location.origin}`);
+ const reset=account.mustChangePassword?'<span class="tag y">Password change required</span>':'';
+ const actions=u.id==='u1'?'':`<div class="contact-actions"><button class="ghost sm" type="button" data-reset-account="${esc(u.id)}">Reset password</button><a href="https://wa.me/?text=${invite}" target="_blank" rel="noopener noreferrer">WhatsApp invite</a><a href="sms:?body=${invite}">SMS invite</a></div>`;
+ return `<b>${esc(account.email)}</b> ${reset}${actions}`;
+};
+const peopleTable=list=>`<div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Login type</th><th>Phone</th><th>Account / invite</th><th class="n">Rate %</th><th>Active</th></tr></thead><tbody>${list.map(u=>`<tr><td><b>${esc(u.name)}</b></td><td>${ROLES[u.role]}</td><td>${esc(u.phone)}</td><td>${accountCell(u)}</td><td class="n">${u.role==='Admin'||u.role==='School'?'—':`<input type="number" step="0.5" style="width:80px" data-ur="${u.id}" value="${u.rate}" aria-label="Rate">`}</td><td>${u.id==='u1'?'':`<input type="checkbox" data-ua="${u.id}" ${u.active?'checked':''} aria-label="Active">`}</td></tr>`).join('')}</tbody></table></div>`;
 V.part=()=>`<div class="bar2"><h2>Channel partners, distributors & freelancers</h2><button class="hot" data-add="partner">+ Add partner</button></div><p class="sub">Rate % is their commission on the contract value of schools they bring in, paid by the release rules.</p>${peopleTable(S.users.filter(isPartner))}`;
 V.team=()=>{const staff=S.users.filter(u=>!isPartner(u));
  return `<div class="bar2"><h2>Team & permissions</h2><button class="hot" data-add="staff">+ Add user</button></div><p class="sub">Rate % for staff is their incentive on schools they close.</p>${peopleTable(staff)}
  <div class="panel" style="margin-top:16px"><h3>Permissions (turn on or off per person)</h3><div class="scroll"><table class="perm"><thead><tr><th>User</th>${PERMS.map(p=>`<th>${p[1]}</th>`).join('')}</tr></thead><tbody>${S.users.filter(u=>u.role!=='School'&&u.id!=='u1').map(u=>`<tr><td><b>${esc(u.name)}</b><br><span class="sub">${ROLES[u.role]}</span></td>${PERMS.map(([k])=>`<td><input type="checkbox" data-pm="${u.id}|${k}" ${u.perms[k]?'checked':''} aria-label="${k}"></td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`};
 
 /* ---- forms ---- */
-const fld=(n,l,t='text',x='')=>`<label${t==='textarea'?' class="full"':''}>${l}${t==='textarea'?`<textarea name="${n}" rows="2">${x}</textarea>`:t.startsWith('<')?t.replace('<select','<select name="'+n+'"'):`<input name="${n}" type="${t}" value="${esc(x)}"${t==='text'&&['school','name','title','person'].includes(n)?' required':''}>`}</label>`;
+const fld=(n,l,t='text',x='')=>`<label${t==='textarea'?' class="full"':''}>${l}${t==='textarea'?`<textarea name="${n}" rows="2">${x}</textarea>`:t.startsWith('<')?t.replace('<select','<select name="'+n+'"'):`<input name="${n}" type="${t}" value="${esc(x)}"${t==='email'||(t==='text'&&['school','name','title','person'].includes(n))?' required':''}>`}</label>`;
 const opts=a=>'<select>'+a.map(o=>Array.isArray(o)?`<option value="${o[0]}">${esc(o[1])}</option>`:`<option>${esc(o)}</option>`).join('')+'</select>';
 let qDraft=null;
 const FORMS={
@@ -377,8 +292,9 @@ const FORMS={
  prod:()=>['Add programme',fld('name','Programme name')+fld('grades','Grades (e.g. 6-10)')+fld('price','Price per student (₹)','number'),f=>{S.products.push({id:'p'+Date.now(),...f,price:+f.price||0,active:true});log('Added programme '+f.name)}],
  svc:()=>['Add service',fld('name','Service name')+fld('basis','Charged',opts([['student','Per student'],['school','Per school']]))+fld('cost','Cost (₹)','number'),f=>{S.services.push({id:'s'+Date.now(),...f,cost:+f.cost||0,on:true});log('Added service '+f.name)}],
  spec:()=>['Add special discount',fld('name','Discount name')+fld('pct','Discount %','number')+fld('approval','Needs admin approval?',opts([['0','No'],['1','Yes']])),f=>{S.specials.push({id:'d'+Date.now(),name:f.name,pct:+f.pct||0,approval:f.approval==='1'});log('Added special discount '+f.name)}],
- partner:()=>['Add partner',fld('name','Partner / firm name')+fld('role','Type',opts([['Channel','Channel partner (reseller)'],['Distributor','Distributor'],['Freelancer','Freelancer']]))+fld('phone','Phone')+fld('rate','Commission %','number',10),f=>{S.users.push({id:'u'+Date.now(),...f,rate:+f.rate||0,active:true,perms:P('addLeads')});log(`Added ${ROLES[f.role]} ${f.name}`);fillMe()}],
- staff:()=>['Add user',fld('name','Name')+fld('role','Login type',opts([['Sales','Sales staff'],['Telecaller','Telecaller'],['Admin','Admin'],['School','School login']]))+fld('phone','Phone')+fld('rate','Incentive %','number',2)+fld('lead','School (for school login)','<select><option value="">—</option>'+S.leads.map(l=>`<option value="${l.id}">${esc(l.school)}</option>`).join('')+'</select>'),f=>{const def={Sales:P('addLeads','quotes','invoices'),Telecaller:P('addLeads'),Admin:P(...PERMS.map(p=>p[0])),School:P()};S.users.push({id:'u'+Date.now(),name:f.name,role:f.role,phone:f.phone,rate:+f.rate||0,lead:f.lead,active:true,perms:def[f.role]});log(`Added ${ROLES[f.role]} ${f.name}`);fillMe()}],
+ partner:()=>['Add partner',fld('name','Partner / firm name')+fld('email','Login email','email')+fld('role','Type',opts([['Channel','Channel partner (reseller)'],['Distributor','Distributor'],['Freelancer','Freelancer']]))+fld('phone','Phone')+fld('rate','Commission %','number',10),async f=>createAccount({email:f.email,user:{name:f.name,role:f.role,phone:f.phone,rate:+f.rate||0}})],
+ staff:()=>['Add user',fld('name','Name')+fld('email','Login email','email')+fld('role','Login type',opts([['Sales','Sales staff'],['Telecaller','Telecaller'],...(currentUserId==='u1'?[['Admin','Admin']]:[]),['School','School login']]))+fld('phone','Phone')+fld('rate','Incentive %','number',2)+fld('lead','School (for school login)','<select><option value="">—</option>'+teamSchools.map(l=>`<option value="${esc(l.id)}">${esc(l.school)}</option>`).join('')+'</select>'),async f=>createAccount({email:f.email,user:{name:f.name,role:f.role,phone:f.phone,rate:+f.rate||0,lead:f.lead}})],
+ account:id=>{const user=S.users.find(item=>item.id===id);return[`Set up login for ${user.name}`,fld('email','Login email','email'),async f=>createAccount({email:f.email,userId:id})]},
  quote:()=>{const l=L(open),prev=S.quotes.filter(x=>x.lead===l.id).pop();qDraft=prev?JSON.parse(JSON.stringify({rows:prev.rows,svc:prev.svc,special:prev.special})):{rows:[{p:S.products[0].id,grade:'6',n:Math.round(l.strength/5)}],svc:S.services.slice(0,1).map(s=>s.id),special:''};
   return['New quotation · '+l.school,'<div class="full" id="qb"></div>',()=>{const sp=S.specials.find(x=>x.id===qDraft.special);const qt={id:'q'+Date.now(),lead:l.id,ver:S.quotes.filter(x=>x.lead===l.id).length+1,date:today,...qDraft,status:sp?.approval?'Pending approval':'Draft'};S.quotes.push(qt);if(['New','Contacted','Meeting','Demo'].includes(l.stage))l.stage='Proposal';log(`Created quotation v${qt.ver} for ${l.school}: ${inr(calcQ(qt).total)}${qt.status==='Pending approval'?' (discount needs approval)':''}`)}]}};
 function qb(){const c=calcQ(qDraft);$('qb').innerHTML=`<h4 style="margin:4px 0">Grades & programmes</h4>${qDraft.rows.map((r,k)=>`<div class="qrow"><select data-qr="${k}|p" aria-label="Programme">${S.products.filter(p=>p.active).map(p=>`<option value="${p.id}"${p.id===r.p?' selected':''}>${esc(p.name)}</option>`).join('')}</select><select data-qr="${k}|grade" aria-label="Grade">${[3,4,5,6,7,8,9,10].map(g=>`<option${String(g)===String(r.grade)?' selected':''}>${g}</option>`).join('')}</select><input type="number" min="0" data-qr="${k}|n" value="${r.n}" aria-label="Students"><button type="button" class="ghost sm" data-qd="${k}" aria-label="Remove">✕</button></div>`).join('')}
@@ -387,25 +303,48 @@ function qb(){const c=calcQ(qDraft);$('qb').innerHTML=`<h4 style="margin:4px 0">
  <h4 style="margin:12px 0 4px">Special discount</h4><select id="qsp"><option value="">None</option>${S.specials.map(s=>`<option value="${s.id}"${s.id===qDraft.special?' selected':''}>${esc(s.name)} · ${s.pct}%${s.approval?' (needs approval)':''}</option>`).join('')}</select>
  <div class="panel" style="margin-top:12px;border:1px solid var(--line)">Subtotal ${inr(c.base)} · Strength discount ${c.tier.pct}% (${c.n} students) −${inr(c.d1)}${c.sp?` · ${esc(c.sp.name)} −${inr(c.d2)}`:''}<br><b style="font-size:22px">Total ${inr(c.total)}</b> · <b>${inr(c.per)}</b> per student</div>`}
 let cur;
-function openForm(k,arg){const[t,h,fn]=FORMS[k](arg);cur=fn;$('frm').innerHTML=`<h3 class="full" style="font-size:22px">${t}</h3>${h}<div class="act"><button type="button" class="ghost" id="cx">Cancel</button><button class="hot">Save</button></div>`;$('dlg').showModal();if(k==='quote')qb()}
-$('frm').addEventListener('submit',e=>{e.preventDefault();cur(Object.fromEntries(new FormData(e.target)));$('dlg').close();render()});
+function openForm(k,arg){const[t,h,fn]=FORMS[k](arg);cur=fn;$('frm').innerHTML=`<h3 class="full" style="font-size:22px">${t}</h3>${h}<p class="full sub" id="formError" role="status" aria-live="polite"></p><div class="act"><button type="button" class="ghost" id="cx">Cancel</button><button class="hot">Save</button></div>`;$('dlg').showModal();if(k==='quote')qb()}
+async function accountRequest(payload){
+ const response=await fetch('/api/accounts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,rev})});
+ const result=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(result.error||'Account request failed.');
+ if(result.user){const index=S.users.findIndex(user=>user.id===result.user.id);if(index<0)S.users.push(result.user);else S.users[index]=result.user;
+  const indexAccount=accounts.findIndex(account=>account.userId===result.user.id),account={userId:result.user.id,email:result.user.email,mustChangePassword:true};
+  if(indexAccount<0)accounts.push(account);else accounts[indexAccount]=account;
+  if(result.logEntry)S.log.unshift(result.logEntry);
+  rev=result.rev;last=JSON.stringify(S);fillMe();
+ }else if(result.userId){const account=accounts.find(item=>item.userId===result.userId);if(account)account.mustChangePassword=true}
+ return result;
+}
+async function createAccount(payload){clearTimeout(timer);await save();if(JSON.stringify(S)!==last)throw new Error('Save pending CRM changes before creating this login.');return accountRequest({action:'create',...payload})}
+function showTemporaryPassword(result){
+ const invite=encodeURIComponent(`You are invited to SPECTROPY CRM. Sign in with ${result.user.email} at ${location.origin}`);
+ $('credentialContent').innerHTML=`<h3>Login created</h3><p>${esc(result.user.name)} can sign in with <b>${esc(result.user.email)}</b> at <a href="${esc(location.origin)}">${esc(location.origin)}</a>.</p><label>Temporary password<input id="oneTimePassword" class="temporary-password" type="text" readonly value="${esc(result.temporaryPassword)}"></label><p class="sub">This password is shown only once. Give it to the user through a secure channel, not SMS or WhatsApp. They must change it when they first sign in.</p><div class="credential-actions"><button class="ghost" type="button" data-copy-temp="true">Copy temporary password</button><a href="https://wa.me/?text=${invite}" target="_blank" rel="noopener noreferrer">Share email + sign-in link on WhatsApp</a><a href="sms:?body=${invite}">Share email + sign-in link by SMS</a></div>`;
+ $('credentialDlg').showModal();
+}
+$('credentialDlg').addEventListener('close',()=>{$('credentialContent').replaceChildren()});
+$('frm').addEventListener('submit',async e=>{e.preventDefault();$('formError').textContent='';try{const result=await cur(Object.fromEntries(new FormData(e.target)));$('dlg').close();render();if(result?.temporaryPassword)showTemporaryPassword(result)}catch(error){$('formError').textContent=error instanceof Error?error.message:'Could not save this change.'}});
 $('frm').addEventListener('input',e=>{const t=e.target;if(!qDraft||!$('qb'))return;
  if(t.dataset.qr){const[k,f]=t.dataset.qr.split('|');qDraft.rows[k][f]=f==='n'?+t.value:t.value;qb()}
  if(t.dataset.qs){qDraft.svc=t.checked?[...qDraft.svc,t.dataset.qs]:qDraft.svc.filter(x=>x!==t.dataset.qs);qb()}
  if(t.id==='qsp'){qDraft.special=t.value;qb()}});
 
 /* ---- events ---- */
-document.addEventListener('click',e=>{if(menuOpen&&!e.target.closest('#nav,#menuToggle'))setMenuOpen(false);
- const a=e.target.closest('a[data-open],a[data-back]');if(a){e.preventDefault();open=a.dataset.open||null;render();scrollTo(0,0);return}
+document.addEventListener('click',async e=>{
+ const a=e.target.closest('a[data-open],a[data-back]');if(a){e.preventDefault();open=a.dataset.open||null;window.crmUI.closeMenus();render();scrollTo(0,0);return}
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
- if(b.id==='menuToggle'){setMenuOpen(!menuOpen);return}
+ if(d.logout){try{const r=await fetch('/api/login',{method:'DELETE'});if(!r.ok){sync('Could not log out. Please try again.');return}location.reload()}catch(error){sync(error instanceof Error?`Could not log out: ${error.message}`:'Could not log out. Please try again.')}return}
+ if(b.id==='credentialClose')return $('credentialDlg').close();
+ if(d.copyTemp){try{await navigator.clipboard.writeText($('oneTimePassword').value);sync('Temporary password copied. Share it through a secure channel only.')}catch(error){sync(error instanceof Error?`Could not copy password: ${error.message}`:'Could not copy password. Select and copy it manually.')}return}
  if(b.id==='cx')return $('dlg').close();
+ if(d.account){openForm('account',d.account);return}
+ if(d.resetAccount){try{const result=await accountRequest({action:'reset',userId:d.resetAccount});const user=S.users.find(item=>item.id===result.userId);render();showTemporaryPassword({...result,user})}catch(error){sync(error instanceof Error?error.message:'Could not reset this password.')}return}
  if(d.export==='xlsx'){exportReportXlsx();return}
  if(d.export==='pdf'){window.print();return}
  if(d.export==='reset'){reportFrom=day(-29);reportTo=today;return render()}
  if(b.id==='qadd'){const last=qDraft.rows.at(-1)||{p:S.products[0].id,grade:5,n:40};qDraft.rows.push({...last,grade:String(Math.min(10,+last.grade+1))});return qb()}
  if(d.qd!=null){qDraft.rows.splice(+d.qd,1);return qb()}
- if(d.v){view=d.v;open=null;q='';setMenuOpen(false);render();scrollTo(0,0);return}
+ if(d.v){view=d.v;open=null;q='';window.crmUI.closeMenus();render();scrollTo(0,0);return}
  if(d.add){if(d.add==='tier'){S.tiers.push({min:(S.tiers.at(-1)?.min||0)+500,pct:(S.tiers.at(-1)?.pct||0)+2});log('Added a strength discount slab');return render()}return openForm(d.add)}
  if(d.done)return openForm('done',d.done);
  if(d.pay)return openForm('pay',d.pay);
@@ -414,7 +353,6 @@ document.addEventListener('click',e=>{if(menuOpen&&!e.target.closest('#nav,#menu
  if(d.qacc){const x=S.quotes.find(y=>y.id===d.qacc),l=L(x.lead);S.quotes.filter(y=>y.lead===x.lead&&y.status==='Accepted').forEach(y=>y.status='Superseded');x.status='Accepted';l.stage='Won';makeInvoices(l.id);log(`${l.school} accepted quotation v${x.ver} (${inr(calcQ(x).total)}); invoices created`);render()}
  if(d.rel){S.released[d.rel]=today;log('Released payout '+d.rel.split('|').map((v,i)=>i===0?uName(v):i===1?L(v)?.school:S.rel[v]?.name).join(' · '));render()}});
 document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
- if(t.id==='me'){open=null;view='dash';render()}
  if(t.id==='fst'||t.id==='flu')render();
  if(t.id==='reportFrom'){reportFrom=t.value;render()}
  if(t.id==='reportTo'){reportTo=t.value;render()}
@@ -430,29 +368,68 @@ document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
  if(d.ur){const u=S.users.find(x=>x.id===d.ur);u.rate=+t.value;log(`${u.name} rate set to ${u.rate}%`)}
  if(d.ua){const u=S.users.find(x=>x.id===d.ua);u.active=t.checked;log(`${u.name} ${t.checked?'enabled':'disabled'}`);fillMe()}
  if(d.pm){const[u,k]=d.pm.split('|'),x=S.users.find(y=>y.id===u);x.perms[k]=t.checked;log(`${x.name}: "${PERMS.find(p=>p[0]===k)[1]}" ${t.checked?'enabled':'disabled'}`)}});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menuOpen){setMenuOpen(false);$('menuToggle').focus()}});
 document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;const p=e.target.selectionStart;render();const n=$('q');n.focus();n.setSelectionRange(p,p)}});
+$('main').addEventListener('submit',async e=>{
+ if(e.target.id!=='profileForm')return;
+ e.preventDefault();const form=e.target,fields=Object.fromEntries(new FormData(form));
+ const message=$('profileMessage'),newPassword=fields.newPassword||'';
+ if(newPassword!==fields.confirmPassword){message.textContent='The new passwords do not match.';return}
+ try{
+  const file=$('avatarFile').files[0],avatarDataUrl=file?await imageDataUrl(file):profile.avatarDataUrl;
+  const r=await fetch('/api/profile',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+   name:fields.name,email:fields.email,phone:fields.phone,avatarDataUrl,currentPassword:fields.currentPassword,newPassword
+  })});
+  const result=await r.json().catch(()=>({}));
+  if(!r.ok){message.textContent=result.error||'Profile could not be saved.';return}
+  profile=result;await load();profileMessage='Profile saved successfully.';render();
+ }catch(error){message.textContent=error instanceof Error?error.message:'Profile could not be saved.'}
+});
+async function imageDataUrl(file){
+ if(file.size>5*1024*1024)throw new Error('Choose an image smaller than 5 MB.');
+ const bitmap=await createImageBitmap(file),scale=Math.min(1,256/Math.max(bitmap.width,bitmap.height));
+ const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+ canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.8));
+ if(!blob||blob.size>160*1024)throw new Error('The resized image is too large. Choose a simpler picture.');
+ return await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('Could not read the selected picture.'));reader.readAsDataURL(blob)});
+}
 
 function start(d){S=d&&d.v===3?d:SEED();
  if(!(d&&d.v===3)){makeInvoices('l1');const i=S.inv.find(x=>x.lead==='l1');if(i)S.pays.push({inv:i.id,amt:i.amt,date:day(-55),mode:'Bank transfer',ref:'UTR8812'});S.released['u2|l1|0']=day(-45);S.log=[{ts:day(-1)+' 17:40',u:'u6',a:'Completed WhatsApp with Bharathi Vidyalaya: Sent; principal liked it'},{ts:day(-1)+' 11:05',u:'u4',a:'Added lead Sunrise Model School'},{ts:day(-5)+' 10:20',u:'u4',a:'Added lead Vignan Public School and assigned to Ravi Kumar'},{ts:day(-45)+' 12:00',u:'u1',a:'Released payout Ravi Kumar · Sri Vidya School · MoU signed'}]}
  fillMe();if(d?.me)$('me').value=d.me;if(d?.view)view=d.view;render()}
 /* ---- server sync (Cloudflare D1) ---- */
 let rev=0,timer=null,last='',online=false;
-const sync=t=>$('sync').textContent=t;
+const sync=t=>window.crmUI.update({syncText:t});
 async function load(){online=true;const r=await fetch('/api/state');if(r.status===401){$('login').showModal();return}
- const j=await r.json();rev=j.rev;if(j.data){S=j.data;S.v=3}else{start(null);await save()}
- last=JSON.stringify(S);fillMe();render();sync('Saved · all changes are stored online')}
+ if(r.status===403){$('login').showModal();$('lerr').textContent='This account is inactive or unavailable. Contact your administrator.';return}
+ if(r.status===428){$('forcePassword').showModal();return}
+ const j=await r.json();rev=j.rev;currentUserId=j.userId||'u1';if(j.data){S=j.data;S.v=3}else{start(null);await save()}
+ last=JSON.stringify(S);
+ const pr=await fetch('/api/profile');if(pr.status===401){$('login').showModal();return}
+ if(pr.status===403){$('login').showModal();$('lerr').textContent='This account is inactive or unavailable. Contact your administrator.';return}
+ if(!pr.ok)throw new Error(`Could not load profile (${pr.status})`);
+ profile=await pr.json();profileMessage='';
+ const profileUser=S.users.find(x=>x.id===profile.userId);if(profileUser){profileUser.name=profile.name;profileUser.phone=profile.phone;profileUser.email=profile.email}
+ if(profile.userId==='u1'||profile.permissions?.team){
+  const ar=await fetch('/api/accounts');if(!ar.ok)throw new Error(`Could not load team accounts (${ar.status})`);const accountInfo=await ar.json();accounts=accountInfo.accounts||[];teamSchools=accountInfo.schools||[];
+ }else{accounts=[];teamSchools=[]}
+ fillMe();render();sync('Saved · all changes are stored online')}
 async function save(){const body=JSON.stringify(S);if(body===last&&rev)return;sync('Saving…');
  const r=await fetch('/api/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({rev,data:S,by:me().name})});
  if(r.status===409){sync('Someone else saved a change. Reloading the latest data… please redo your last change.');return load()}
  if(r.status===401){$('login').showModal();return}
+ if(r.status===428||r.status===403){location.reload();return}
  if(!r.ok){sync('Could not save. Check your internet and try again.');return}
  rev=(await r.json()).rev;last=body;sync('Saved · all changes are stored online')}
 const _render=render;render=function(){_render();if(online&&S){clearTimeout(timer);timer=setTimeout(save,600)}};
-$('lf').addEventListener('submit',async e=>{e.preventDefault();const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:$('loginUser').value,password:$('pw').value})});
- if(r.ok){$('login').close();load()}else{const body=await r.json().catch(()=>({}));$('lerr').textContent=body.error||'Unable to sign in.'}});
+$('lf').addEventListener('submit',async e=>{e.preventDefault();$('lerr').textContent='';try{const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:$('loginUser').value,password:$('pw').value})}),body=await r.json().catch(()=>({}));
+ if(!r.ok){$('lerr').textContent=body.error||'Unable to sign in.';return}
+ $('login').close();$('pw').value='';if(body.mustChangePassword){$('forceCurrent').value='';$('forceNew').value='';$('forceConfirm').value='';$('forceError').textContent='';$('forcePassword').showModal();$('forceCurrent').focus();return}await load();
+ }catch(error){$('lerr').textContent=error instanceof Error?error.message:'Unable to sign in.'}});
+$('forceForm').addEventListener('submit',async e=>{e.preventDefault();$('forceError').textContent='';try{const r=await fetch('/api/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({currentPassword:$('forceCurrent').value,newPassword:$('forceNew').value,confirmPassword:$('forceConfirm').value})}),body=await r.json().catch(()=>({}));
+ if(!r.ok){$('forceError').textContent=body.error||'Password could not be changed.';return}
+ $('forcePassword').close();location.reload();
+ }catch(error){$('forceError').textContent=error instanceof Error?error.message:'Password could not be changed.'}});
 if(location.protocol==='file:'||location.hostname.endsWith('claude.ai')||location.hostname.endsWith('claudeusercontent.com')){start(null);sync('Offline demo: changes are not saved')}
 else load();
 }
-</script>
-</body></html>
