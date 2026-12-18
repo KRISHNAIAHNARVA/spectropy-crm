@@ -449,7 +449,9 @@ function setServiceBasisFields(){
 }
 
 /* ---- forms ---- */
-const fld=(n,l,t='text',x='')=>`<label${t==='textarea'?' class="full"':''}>${l}${t==='textarea'?`<textarea name="${n}" rows="2">${x}</textarea>`:t.startsWith('<')?t.replace('<select','<select name="'+n+'"'):`<input name="${n}" type="${t}" value="${esc(x)}"${t==='email'||(t==='text'&&['school','name','title','person','period'].includes(n))?' required':''}>`}</label>`;
+/* Whole-number fields: a text input with inputmode=numeric shows the large digit keypad on phones (type=number does not on iOS). */
+const COUNT_ATTRS='type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-digits';
+const fld=(n,l,t='text',x='')=>`<label${t==='textarea'?' class="full"':''}>${l}${t==='textarea'?`<textarea name="${n}" rows="2">${x}</textarea>`:t.startsWith('<')?t.replace('<select','<select name="'+n+'"'):t==='count'?`<input name="${n}" ${COUNT_ATTRS} value="${esc(x)}" placeholder="e.g. 450">`:`<input name="${n}" type="${t}" value="${esc(x)}"${t==='email'||(t==='text'&&['school','name','title','person','period'].includes(n))?' required':''}>`}</label>`;
 const opts=a=>'<select>'+a.map(o=>Array.isArray(o)?`<option value="${o[0]}">${esc(o[1])}</option>`:`<option>${esc(o)}</option>`).join('')+'</select>';
 let qDraft=null;
 function partnerVisibilityFields(user){
@@ -484,8 +486,8 @@ function selectedPartnerAdmins(form){
 }
 const FORMS={
  lead:()=>{
-  const newFields=`<fieldset class="full lead-form-grid" data-lead-section="new"><legend>New school opportunity</legend>${fld('school','School name')}${fld('area','Area')}${fld('city','City')}${fld('district','District')}${fld('state','State')}${fld('person','Decision maker')}${fld('prole','Role',opts(['Principal','Owner','Correspondent','Director','Academic head']))}${fld('phone','Phone')}${fld('strength','Student strength','number')}${fld('source','Lead source',opts(['Cold call','Principals\' meet','Referral','Website','Exhibition','Channel partner','Distributor','Freelancer']))}</fieldset>`;
-  const existingFields=`<fieldset class="full lead-form-grid" data-lead-section="existing" hidden><legend>Existing school renewal</legend><p class="full sub">This school may be new to the CRM. Enter its details and renewal cycle; it follows the same stages as a New lead.</p>${fld('school','School name')}${fld('period','Renewal cycle / academic year','text')}${fld('area','Area')}${fld('city','City')}${fld('district','District')}${fld('state','State')}${fld('person','Decision maker')}${fld('prole','Role')}${fld('phone','Phone')}${fld('strength','Student strength','number')}</fieldset>`;
+  const newFields=`<fieldset class="full lead-form-grid" data-lead-section="new"><legend>New school opportunity</legend>${fld('school','School name')}${fld('area','Area')}${fld('city','City')}${fld('district','District')}${fld('state','State')}${fld('person','Decision maker')}${fld('prole','Role',opts(['Principal','Owner','Correspondent','Director','Academic head']))}${fld('phone','Phone')}${fld('strength','Student strength','count')}${fld('source','Lead source',opts(['Cold call','Principals\' meet','Referral','Website','Exhibition','Channel partner','Distributor','Freelancer']))}</fieldset>`;
+  const existingFields=`<fieldset class="full lead-form-grid" data-lead-section="existing" hidden><legend>Existing school renewal</legend><p class="full sub">This school may be new to the CRM. Enter its details and renewal cycle; it follows the same stages as a New lead.</p>${fld('school','School name')}${fld('period','Renewal cycle / academic year','text')}${fld('area','Area')}${fld('city','City')}${fld('district','District')}${fld('state','State')}${fld('person','Decision maker')}${fld('prole','Role')}${fld('phone','Phone')}${fld('strength','Student strength','count')}</fieldset>`;
   const assign=can('assign')?fld('to','Assign to','<select>'+userOpts(me().id)+'</select>'):'';
   return ['Add school opportunity',`<label>Lead type<select id="leadType" name="type"><option value="New">New</option><option value="Existing">Existing</option></select></label>${newFields}${existingFields}${assign}`,
    f=>{
@@ -505,7 +507,7 @@ const FORMS={
    }];
   },
  leadEdit:id=>{const lead=L(id),assign=can('assign')?fld('to','Assign to','<select>'+userOpts(lead.to)+'</select>'):'';
-  return [`Edit ${lead.school}`,`${fld('school','School name','text',lead.school)}${lead.type==='Existing'?`<p class="full sub">Renewal cycle is fixed after creation to preserve renewal history.</p>`:''}${fld('area','Area','text',lead.area)}${fld('city','City','text',lead.city)}${fld('district','District','text',lead.district)}${fld('state','State','text',lead.state)}${fld('person','Decision maker','text',lead.person)}${fld('prole','Role','text',lead.prole)}${fld('phone','Phone','text',lead.phone)}${fld('strength','Student strength','number',lead.strength)}${lead.type==='New'?fld('source','Lead source','text',lead.source):''}${assign}`,
+  return [`Edit ${lead.school}`,`${fld('school','School name','text',lead.school)}${lead.type==='Existing'?`<p class="full sub">Renewal cycle is fixed after creation to preserve renewal history.</p>`:''}${fld('area','Area','text',lead.area)}${fld('city','City','text',lead.city)}${fld('district','District','text',lead.district)}${fld('state','State','text',lead.state)}${fld('person','Decision maker','text',lead.person)}${fld('prole','Role','text',lead.prole)}${fld('phone','Phone','text',lead.phone)}${fld('strength','Student strength','count',lead.strength)}${lead.type==='New'?fld('source','Lead source','text',lead.source):''}${assign}`,
    f=>{if(!String(f.school||'').trim())throw new Error('Enter the school name.');
     Object.assign(lead,{school:String(f.school).trim(),area:String(f.area||'').trim(),city:String(f.city||'').trim(),district:String(f.district||'').trim(),state:String(f.state||'').trim(),person:String(f.person||'').trim(),prole:String(f.prole||'').trim(),phone:String(f.phone||'').trim(),strength:Math.max(0,+f.strength||0)});
     if(lead.type==='New')lead.source=String(f.source||'').trim();
@@ -602,16 +604,24 @@ const FORMS={
    if(['New','Contacted','Meeting','Demo'].includes(l.stage))l.stage='Proposal';
    log(`Created quotation v${qt.ver} for ${l.school}: ${inr(calculated.total)}; student strength updated to ${calculated.n}${qt.status==='Pending approval'?' (discount needs approval)':''}`);
   }] }};
-function qb(){
- const c=calcQ(qDraft),groups=S.subjectGroups||[],products=S.products.filter(product=>product.active);
- const rowHtml=qDraft.rows.map((row,index)=>{
+/* Rebuilding HTML replaces the focused field: put focus (and the caret) back on its replacement. */
+function focusKey(el){if(!el||el===document.body)return null;if(el.id)return '#'+CSS.escape(el.id);
+ const a=[...el.attributes].find(x=>x.name==='name'||x.name.startsWith('data-'));return a?`${el.tagName}[${a.name}="${CSS.escape(a.value)}"]`:null}
+function keepFocus(container,rebuild){const a=document.activeElement,key=container&&a&&container.contains(a)?focusKey(a):null;
+ let start=null,end=null;try{start=a.selectionStart;end=a.selectionEnd}catch{}
+ rebuild();if(!key||a.isConnected)return;
+ const n=container.querySelector(key);if(!n)return;n.focus({preventScroll:true});try{if(start!=null)n.setSelectionRange(start,end)}catch{}}
+function quoteRowsHtml(){
+ const groups=S.subjectGroups||[],products=S.products.filter(product=>product.active);
+ return qDraft.rows.map((row,index)=>{
   const product=products.find(item=>item.id===row.p),group=groups.find(item=>item.id===row.group);
   const prices=group?.subjects.map(subject=>product?.subjectPrices?.[subject]);
   const configured=!!prices?.length&&prices.every(price=>price!=null&&Number.isFinite(Number(price)));
   const unit=configured?prices.reduce((sum,price)=>sum+Number(price),0):0;
-  return `<div class="qrow"><select data-qr="${index}|p" aria-label="Programme"><option value="">Choose programme</option>${products.map(item=>`<option value="${esc(item.id)}"${item.id===row.p?' selected':''}>${esc(item.name)}</option>`).join('')}</select><select data-qr="${index}|group" aria-label="Subject group"><option value="">Choose group</option>${groups.map(item=>`<option value="${esc(item.id)}"${item.id===row.group?' selected':''}>${esc(item.name)} · ${esc(item.subjects.join('+'))}</option>`).join('')}</select><select data-qr="${index}|grade" aria-label="Grade">${Array.from({length:12},(_,i)=>i+1).map(grade=>`<option value="${grade}"${String(grade)===String(row.grade)?' selected':''}>Grade ${grade}</option>`).join('')}</select><input type="number" min="0" step="1" data-qr="${index}|n" value="${Number(row.n)||0}" aria-label="Students in grade ${esc(row.grade)}"><button type="button" class="ghost sm" data-qd="${index}" aria-label="Remove grade ${esc(row.grade)}">✕</button></div><p class="sub">${group?`${esc(group.name)} bundle · ${esc(group.subjects.join(' + '))} · ${configured?`${inr(unit)} per student`:'Set all subject prices in Super Admin settings'}`:'Choose a subject group.'}</p>`;
- }).join('');
- const serviceHtml=S.services.filter(service=>service.on!==false).map(service=>{
+  return `<div class="qrow"><select data-qr="${index}|p" aria-label="Programme"><option value="">Choose programme</option>${products.map(item=>`<option value="${esc(item.id)}"${item.id===row.p?' selected':''}>${esc(item.name)}</option>`).join('')}</select><select data-qr="${index}|group" aria-label="Subject group"><option value="">Choose group</option>${groups.map(item=>`<option value="${esc(item.id)}"${item.id===row.group?' selected':''}>${esc(item.name)} · ${esc(item.subjects.join('+'))}</option>`).join('')}</select><select data-qr="${index}|grade" aria-label="Grade">${Array.from({length:12},(_,i)=>i+1).map(grade=>`<option value="${grade}"${String(grade)===String(row.grade)?' selected':''}>Grade ${grade}</option>`).join('')}</select><input class="qn" ${COUNT_ATTRS} data-qr="${index}|n" value="${Number(row.n)||''}" placeholder="Students" enterkeyhint="${index<qDraft.rows.length-1?'next':'done'}" aria-label="Students in grade ${esc(row.grade)}"><button type="button" class="ghost sm qdel" data-qd="${index}" aria-label="Remove grade ${esc(row.grade)}">✕</button></div><p class="sub">${group?`${esc(group.name)} bundle · ${esc(group.subjects.join(' + '))} · ${configured?`${inr(unit)} per student`:'Set all subject prices in Super Admin settings'}`:'Choose a subject group.'}</p>`;
+ }).join('')}
+function quoteServicesHtml(){
+ return S.services.filter(service=>service.on!==false).map(service=>{
   const selection=qDraft.svc.find(item=>item.id===service.id),visits=selection?.visits||1;
   if(isProgramService(service)){
    const charges=programServiceCharges(service,qDraft.rows,S.products),total=charges.reduce((sum,charge)=>sum+charge.units*charge.rate,0);
@@ -619,14 +629,20 @@ function qb(){
    const detail=charges.length?`${inr(total)} · ${service.basis==='programGrade'?`${charges.length} grade${charges.length===1?'':'s'}`:`${charges.reduce((sum,charge)=>sum+charge.units,0)} students`}${missing.length?` · not offered for ${esc(missing.join(', '))}`:''}`:'No price set for the programmes in this quotation';
    return `<div class="f quote-service"><label><input type="checkbox" data-qs="${esc(service.id)}" ${selection?'checked':''}> ${esc(service.name)} · ${esc(SERVICE_BASIS[service.basis].toLowerCase())}</label><span class="sub">${detail}</span></div>`;
   }
-  return `<div class="f quote-service"><label><input type="checkbox" data-qs="${esc(service.id)}" ${selection?'checked':''}> ${esc(service.name)} · ${inr(service.cost)} / visit / school</label><label>Visits<input type="number" min="1" max="1000" step="1" data-qv="${esc(service.id)}" value="${visits}" ${selection?'':'disabled'} aria-label="Visits for ${esc(service.name)}"></label></div>`;
+  return `<div class="f quote-service"><label><input type="checkbox" data-qs="${esc(service.id)}" ${selection?'checked':''}> ${esc(service.name)} · ${inr(service.cost)} / visit / school</label><label>Visits<input ${COUNT_ATTRS} enterkeyhint="done" data-qv="${esc(service.id)}" value="${visits}" ${selection?'':'disabled'} aria-label="Visits for ${esc(service.name)}"></label></div>`;
  }).join('')||'<p class="sub">No active services are available.</p>';
- $('qb').innerHTML=`<p class="full sub">Enter the number of students for each grade. The quotation total becomes the lead's updated student strength. Each program bundle price is the sum of its configured subject prices.</p><h4 style="margin:4px 0">Program and subject group by grade</h4>${rowHtml}
- <button type="button" class="ghost sm" id="qadd">+ Add grade</button>
- <h4 style="margin:12px 0 4px">Services</h4>${serviceHtml}
- <h4 style="margin:12px 0 4px">Special discount</h4><select id="qsp"><option value="">None</option>${S.specials.map(s=>`<option value="${esc(s.id)}"${s.id===qDraft.special?' selected':''}>${esc(s.name)} · ${s.pct}%${s.approval?' (needs approval)':''}</option>`).join('')}</select>
- <div class="panel quote-summary" style="margin-top:12px;border:1px solid var(--line)">Program bundle: ${inr(c.programBase)} · Services: ${inr(c.serviceBase)}<br>Strength discount (${c.tier.pct}% at ${c.n} students): −${inr(c.d1)}${c.sp?` · ${esc(c.sp.name)} (${c.sp.pct}%): −${inr(c.d2)}`:''}<br><b class="quote-per-student">Bundle offer per student: ${inr(c.per)}</b><br><b>Total quotation: ${inr(c.total)}</b></div>`;
 }
+function quoteSummaryHtml(){const c=calcQ(qDraft);
+ return `Program bundle: ${inr(c.programBase)} · Services: ${inr(c.serviceBase)}<br>Strength discount (${c.tier.pct}% at ${c.n} students): −${inr(c.d1)}${c.sp?` · ${esc(c.sp.name)} (${c.sp.pct}%): −${inr(c.d2)}`:''}<br><b class="quote-per-student">Bundle offer per student: ${inr(c.per)}</b><br><b>Total quotation: ${inr(c.total)}</b>`}
+/* Refresh only the parts that depend on numbers being typed, so the field being edited is never replaced. */
+function qbTotals({services=true}={}){if(services&&$('qbSvc'))$('qbSvc').innerHTML=quoteServicesHtml();if($('qbSum'))$('qbSum').innerHTML=quoteSummaryHtml()}
+function qb(){keepFocus($('qb'),()=>{
+ $('qb').innerHTML=`<p class="full sub">Enter the number of students for each grade. The quotation total becomes the lead's updated student strength. Each program bundle price is the sum of its configured subject prices.</p><h4 style="margin:4px 0">Program and subject group by grade</h4>${quoteRowsHtml()}
+ <button type="button" class="ghost sm" id="qadd">+ Add grade</button>
+ <h4 style="margin:12px 0 4px">Services</h4><div id="qbSvc">${quoteServicesHtml()}</div>
+ <h4 style="margin:12px 0 4px">Special discount</h4><select id="qsp"><option value="">None</option>${S.specials.map(s=>`<option value="${esc(s.id)}"${s.id===qDraft.special?' selected':''}>${esc(s.name)} · ${s.pct}%${s.approval?' (needs approval)':''}</option>`).join('')}</select>
+ <div id="qbSum" class="panel quote-summary" style="margin-top:12px;border:1px solid var(--line)" aria-live="polite">${quoteSummaryHtml()}</div>`;
+})}
 let cur;
 function toggleLeadFormSections(type=$('leadType')?.value){const existing=type==='Existing';document.querySelectorAll('#frm [data-lead-section]').forEach(section=>{const active=(section.dataset.leadSection==='existing')===existing;section.hidden=!active;section.querySelectorAll('input,select,textarea').forEach(field=>field.disabled=!active)})}
 function openForm(k,arg){const[t,h,fn]=FORMS[k](arg);cur=fn;$('frm').innerHTML=`<h3 class="full" style="font-size:22px">${t}</h3>${h}<p class="full sub" id="formError" role="status" aria-live="polite"></p><div class="act"><button type="button" class="ghost" id="cx">Cancel</button><button class="hot">Save</button></div>`;$('dlg').showModal();if(k==='lead')toggleLeadFormSections();if(k==='partner'||k==='userEdit')setPartnerVisibilityFields();if(k==='quote')qb();if(k==='svc')setServiceBasisFields()}
@@ -716,13 +732,21 @@ function showTemporaryPassword(result){
 }
 $('credentialDlg').addEventListener('close',()=>{$('credentialContent').replaceChildren()});
 $('frm').addEventListener('submit',async e=>{e.preventDefault();$('formError').textContent='';try{const result=await cur(Object.fromEntries(new FormData(e.target)));$('dlg').close();render();if(result?.temporaryPassword)showTemporaryPassword(result)}catch(error){$('formError').textContent=error instanceof Error?error.message:'Could not save this change.'}});
-$('frm').addEventListener('change',e=>{const t=e.target;if(t.id==='leadType')toggleLeadFormSections(t.value);if(t.id==='svcBasis')setServiceBasisFields();if(t.id==='partnerRole'||t.id==='partnerVisibilityMode')setPartnerVisibilityFields();if(t.dataset.qv){const selection=qDraft?.svc.find(item=>item.id===t.dataset.qv);if(selection){selection.visits=Number(t.value)||1;qb()}}});
+$('frm').addEventListener('change',e=>{const t=e.target;if(t.id==='leadType')toggleLeadFormSections(t.value);if(t.id==='svcBasis')setServiceBasisFields();if(t.id==='partnerRole'||t.id==='partnerVisibilityMode')setPartnerVisibilityFields();if(t.dataset.qv){const selection=qDraft?.svc.find(item=>item.id===t.dataset.qv);if(selection){selection.visits=Math.min(1000,Number(t.value)||1);qbTotals({services:false})}}});
 $('frm').addEventListener('input',e=>{const t=e.target;if(!qDraft||!$('qb'))return;
- if(t.dataset.qr){const[k,f]=t.dataset.qr.split('|');qDraft.rows[k][f]=f==='n'?+t.value:t.value;qb()}
+ if(t.dataset.qr){const[k,f]=t.dataset.qr.split('|');qDraft.rows[k][f]=f==='n'?+t.value:t.value;f==='n'?qbTotals():qb()}
+ if(t.dataset.qv){const selection=qDraft.svc.find(item=>item.id===t.dataset.qv);if(selection){selection.visits=Math.min(1000,Number(t.value)||1);qbTotals({services:false})}}
  if(t.dataset.qs){qDraft.svc=t.checked?[...qDraft.svc,{id:t.dataset.qs,visits:1}]:qDraft.svc.filter(item=>item.id!==t.dataset.qs);qb()}
- if(t.id==='qsp'){qDraft.special=t.value;qb()}});
+ if(t.id==='qsp'){qDraft.special=t.value;qbTotals({services:false})}});
 
 /* ---- events ---- */
+/* Keep whole-number fields to digits (pasted "1,200" or "450 students" becomes the number) without moving the caret. */
+document.addEventListener('input',e=>{const t=e.target;if(!t.matches?.('input[data-digits]'))return;
+ const clean=t.value.replace(/\D/g,'').slice(0,6);if(clean===t.value)return;
+ const caret=t.value.slice(0,t.selectionStart??t.value.length).replace(/\D/g,'').length;t.value=clean;try{t.setSelectionRange(caret,caret)}catch{}},true);
+/* On a phone keyboard, Enter/Go in a quotation number field moves to the next grade (or closes the keypad) instead of saving the quotation. */
+$('frm').addEventListener('keydown',e=>{const t=e.target;if(e.key!=='Enter'||!t.matches?.('#qb input[data-digits]'))return;e.preventDefault();
+ const fields=[...document.querySelectorAll('#qb input.qn')],next=fields[fields.indexOf(t)+1];if(next)next.focus();else t.blur()});
 document.addEventListener('click',async e=>{
  const a=e.target.closest('a[data-open],a[data-back]');if(a){e.preventDefault();open=a.dataset.open||null;window.crmUI.closeMenus();render();scrollTo(0,0);return}
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
@@ -774,7 +798,7 @@ document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
  if(d.ur){const u=S.users.find(x=>x.id===d.ur);u.rate=+t.value;log(`${u.name} rate set to ${u.rate}%`)}
  if(d.ua){const u=S.users.find(x=>x.id===d.ua);u.active=t.checked;log(`${u.name} ${t.checked?'enabled':'disabled'}`);fillMe()}
  if(d.pm){const[u,k]=d.pm.split('|'),x=S.users.find(y=>y.id===u);x.perms[k]=t.checked;log(`${x.name}: "${PERMS.find(p=>p[0]===k)[1]}" ${t.checked?'enabled':'disabled'}`)}});
-document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;const p=e.target.selectionStart;render();const n=$('q');n.focus();n.setSelectionRange(p,p)}});
+document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;render()}});
 $('main').addEventListener('submit',async e=>{
  if(e.target.id!=='profileForm')return;
  e.preventDefault();const form=e.target,fields=Object.fromEntries(new FormData(form));
@@ -851,7 +875,7 @@ async function pushState(){const body=JSON.stringify(S);if(body===last&&rev)retu
  rev=(await r.json()).rev;last=body;retryDelay=2000;serverFailures=0;
  sync(JSON.stringify(S)===body?'Saved · all changes are stored online':'Saving…')}
 const queueSave=()=>{if(online&&S){clearTimeout(timer);timer=setTimeout(save,600)}};
-const _render=render;render=function(){_render();queueSave()};
+const _render=render;render=function(){keepFocus($('main'),_render);queueSave()};
 /* Any edit made through a control (including ones that do not re-render) is saved automatically. */
 ['change','click'].forEach(type=>document.addEventListener(type,()=>setTimeout(queueSave),true));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&hasUnsavedChanges())save()});

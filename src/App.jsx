@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 const initialUi = {
   navItems: [],
@@ -23,7 +24,8 @@ export default function App() {
 
   useEffect(() => {
     window.crmUI = {
-      update: patch => setUi(current => ({ ...current, ...patch })),
+      /* Apply synchronously so the page DOM is current when legacy code restores focus after render(). */
+      update: patch => flushSync(() => setUi(current => ({ ...current, ...patch }))),
       closeMenus: () => {
         setNavOpen(false);
         setActionOpen(false);
