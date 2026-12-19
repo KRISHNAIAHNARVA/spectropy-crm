@@ -449,10 +449,8 @@ function packagePanel(root){
 }
 function packageFormHtml(pkg){
  const groups=S.subjectGroups||[],products=S.products.filter(product=>product.active||product.id===pkg?.p);
- const services=S.services.filter(service=>service.on!==false||pkg?.services?.some(entry=>entry.id===service.id));
- const option=(value,label,selected)=>`<option value="${esc(value)}"${selected?' selected':''}>${esc(label)}</option>`;
- const serviceRows=services.map(service=>{const entry=pkg?.services?.find(item=>item.id===service.id),visitBased=!isProgramService(service)&&(service.basis||'visit')==='visit';
-  return `<div class="f quote-service"><label><input type="checkbox" name="svc_${esc(service.id)}" ${entry?'checked':''}> ${esc(service.name)}</label>${visitBased?`<label>Visits<input name="visits_${esc(service.id)}" ${COUNT_ATTRS} value="${entry?.visits||1}" aria-label="Visits included for ${esc(service.name)}"></label>`:'<span class="sub">Included</span>'}</div>`}).join('')||'<p class="sub">No active services.</p>';
+  const option=(value,label,selected)=>`<option value="${esc(value)}"${selected?' selected':''}>${esc(label)}</option>`;
+ pkgServices=(pkg?.services||[]).map(entry=>({...entry}));
  return `<div class="full lead-form-grid" id="pkgForm">
  <label>Package name<input name="name" value="${esc(pkg?.name||'')}" maxlength="160" required></label>
  <label>Price per student, all-inclusive (₹)<input name="price" type="number" min="0" step="0.01" value="${pkg?.price??''}" required></label>
@@ -460,8 +458,18 @@ function packageFormHtml(pkg){
  <label>Programme<select name="p" required><option value="">Choose programme</option>${products.map(product=>option(product.id,product.name,product.id===pkg?.p)).join('')}</select></label>
  <label>Subject group<select name="group" required><option value="">Choose subject group</option>${groups.map(group=>option(group.id,`${group.name} · ${group.subjects.join(' + ')}`,group.id===pkg?.group)).join('')}</select></label>
  <p class="full sub" id="pkgRef" aria-live="polite"></p>
- <fieldset class="full"><legend>Services included in the package</legend>${serviceRows}</fieldset></div>`;
+ <fieldset class="full"><legend>Services included in the package</legend><div id="pkgSvc">${packageServicesHtml()}</div></fieldset></div>`;
 }
+/* Services start empty: the Super Admin adds each one to the package and can remove it again. */
+let pkgServices=[];
+const visitBasedService=service=>!isProgramService(service)&&(service.basis||'visit')==='visit';
+function packageServicesHtml(){
+ const added=pkgServices.map(entry=>{const service=S.services.find(item=>item.id===entry.id);if(!service)return '';
+  return `<div class="f quote-service"><span><input type="hidden" name="svc_${esc(service.id)}" value="1"><b>${esc(service.name)}</b><br><span class="sub">${esc(SERVICE_BASIS[service.basis]||SERVICE_BASIS.visit)}</span></span><div class="contact-actions">${visitBasedService(service)?`<label>Visits<input name="visits_${esc(service.id)}" data-pkg-visits="${esc(service.id)}" ${COUNT_ATTRS} value="${entry.visits||1}" aria-label="Visits included for ${esc(service.name)}"></label>`:''}<button type="button" class="ghost sm" data-pkg-rm="${esc(service.id)}" aria-label="Remove ${esc(service.name)} from the package">✕ Remove</button></div></div>`}).join('');
+ const available=S.services.filter(service=>service.on!==false&&!pkgServices.some(entry=>entry.id===service.id));
+ return `${added||'<p class="sub">No services added. The package covers the programme and subjects only.</p>'}${available.length?`<div class="f quote-service"><select id="pkgSvcPick" aria-label="Service to add"><option value="">Choose a service to add</option>${available.map(service=>`<option value="${esc(service.id)}">${esc(service.name)} · ${esc(SERVICE_BASIS[service.basis]||SERVICE_BASIS.visit)}</option>`).join('')}</select><button type="button" class="ghost sm" id="pkgSvcAdd">+ Add service</button></div>`:''}`;
+}
+function refreshPackageServices(){keepFocus($('pkgSvc'),()=>{$('pkgSvc').innerHTML=packageServicesHtml()})}
 function updatePackageReference(){
  const form=$('frm'),ref=$('pkgRef');if(!ref)return;
  const listPrice=packageListPrice({p:form.elements.p?.value,group:form.elements.group?.value}),price=Number(form.elements.price?.value);
@@ -817,7 +825,8 @@ function showTemporaryPassword(result){
 $('credentialDlg').addEventListener('close',()=>{$('credentialContent').replaceChildren()});
 $('frm').addEventListener('submit',async e=>{e.preventDefault();$('formError').textContent='';try{const result=await cur(Object.fromEntries(new FormData(e.target)));$('dlg').close();render();if(result?.temporaryPassword)showTemporaryPassword(result)}catch(error){$('formError').textContent=error instanceof Error?error.message:'Could not save this change.'}});
 $('frm').addEventListener('change',e=>{const t=e.target;if(t.id==='leadType')toggleLeadFormSections(t.value);if(t.id==='svcBasis')setServiceBasisFields();if(t.id==='partnerRole'||t.id==='partnerVisibilityMode')setPartnerVisibilityFields();if(t.dataset.qv){const selection=qDraft?.svc.find(item=>item.id===t.dataset.qv);if(selection){selection.visits=Math.min(1000,Number(t.value)||1);qbTotals({services:false})}}});
-$('frm').addEventListener('input',e=>{const t=e.target;if($('pkgForm')&&['p','group','price'].includes(t.name)){updatePackageReference();return}if(!qDraft||!$('qb'))return;
+$('frm').addEventListener('input',e=>{const t=e.target;if($('pkgForm')&&['p','group','price'].includes(t.name)){updatePackageReference();return}
+ if(t.dataset.pkgVisits){const entry=pkgServices.find(item=>item.id===t.dataset.pkgVisits);if(entry)entry.visits=Number(t.value)||1;return}if(!qDraft||!$('qb'))return;
  if(t.dataset.qr){const[k,f]=t.dataset.qr.split('|'),row=qDraft.rows[k];
   if(f==='p'){if(t.value.startsWith('pkg:')){row.pkg=t.value.slice(4);row.p=''}else{delete row.pkg;row.p=t.value;row.group||=(S.subjectGroups||[])[0]?.id||''}}
   else row[f]=f==='n'?+t.value:t.value;
@@ -855,6 +864,9 @@ document.addEventListener('click',async e=>{
  if(d.editSvc){openForm('svcEdit',d.editSvc);return}
  if(d.editPkg){openForm('pkgEdit',d.editPkg);return}
  if(d.deletePkg){deletePackage(d.deletePkg);return}
+ if(b.id==='pkgSvcAdd'){const id=$('pkgSvcPick')?.value,service=S.services.find(item=>item.id===id);if(!service){$('formError').textContent='Choose a service to add.';return}
+  $('formError').textContent='';pkgServices.push(visitBasedService(service)?{id,visits:1}:{id});refreshPackageServices();return}
+ if(d.pkgRm){pkgServices=pkgServices.filter(item=>item.id!==d.pkgRm);refreshPackageServices();return}
  if(d.deleteSvc){deleteService(d.deleteSvc);return}
  if(d.editUser){openForm('userEdit',d.editUser);return}
  if(d.deleteUser){deleteUser(d.deleteUser);return}
