@@ -1,7 +1,7 @@
 
 import { leadContactMessage, normalizeLeadPhone } from './lead-contact.mjs';
 import { LEAD_CSV_TEMPLATE, prepareLeadImport } from './lead-import.mjs';
-import { calculateQuote, isProgramService, programServiceCharges, snapshotBundleQuote } from './quotation-pricing.mjs';
+import { calculateQuote, isProgramService, packageServiceText, programServiceCharges, snapshotBundleQuote } from './quotation-pricing.mjs';
 import { calculateIncentiveTranches, normalizedReleaseShares } from './incentives.mjs';
 {
 const $=i=>document.getElementById(i);
@@ -30,6 +30,7 @@ function ensurePricingSetup(state){
  let changed=false;
  if(!Array.isArray(state.subjects)){state.subjects=[...DEFAULT_SUBJECTS];changed=true}
  if(!Array.isArray(state.subjectGroups)){state.subjectGroups=DEFAULT_SUBJECT_GROUPS.map(group=>({...group,subjects:[...group.subjects]}));changed=true}
+ if(!Array.isArray(state.packages)){state.packages=[];changed=true}
  for(const product of state.products||[]){
   if(!product.subjectPrices||typeof product.subjectPrices!=='object'||Array.isArray(product.subjectPrices)){
    product.subjectPrices={};changed=true;
@@ -141,6 +142,8 @@ const userHasHistory=id=>S.leads.some(item=>item.to===id||item.by===id)||
  Object.keys(S.released||{}).some(key=>key.startsWith(`${id}|`))||
  S.users.some(item=>item.partnerId===id);
 const productHasQuotes=id=>S.quotes.some(quote=>quote.rows?.some(row=>row.p===id));
+const packageHasQuotes=id=>S.quotes.some(quote=>quote.rows?.some(row=>row.pkg===id));
+const packagesUsing=test=>(S.packages||[]).filter(test).map(pkg=>pkg.name);
 const serviceHasQuotes=id=>S.quotes.some(quote=>quote.svc?.some(selection=>
  (typeof selection==='string'?selection:selection.id)===id));
 const canManageLead=lead=>can('addLeads')&&
@@ -149,8 +152,9 @@ const canManageLead=lead=>can('addLeads')&&
 /* ---- pricing ---- */
 const calcQ=qt=>calculateQuote(qt,{
  products:S.products,services:S.services,tiers:S.tiers,specials:S.specials,
- subjectGroups:S.subjectGroups||[]
+ subjectGroups:S.subjectGroups||[],packages:S.packages||[]
 });
+const pricingCatalog=()=>({products:S.products,services:S.services,subjectGroups:S.subjectGroups||[],packages:S.packages||[],tiers:S.tiers,specials:S.specials});
 const accepted=lid=>S.quotes.filter(x=>x.lead===lid&&x.status==='Accepted').pop();
 const contract=lid=>{const a=accepted(lid);return a?calcQ(a).total:0};
 const collected=lid=>S.pays.filter(p=>S.inv.find(i=>i.id===p.inv)?.lead===lid).reduce((a,b)=>a+b.amt,0);
@@ -244,8 +248,8 @@ function printQuotePdf(id){
  </style></head><body><header><div><h1>SPECTROPY · PROGRAMME QUOTATION</h1><p class="muted">Bundle offer for ${esc(lead.school)}</p></div><div><b>Quotation v${quote.ver}</b><br>${esc(quote.date)}<br>Status: ${esc(quote.status)}</div></header>
  <section class="meta"><p><b>School</b><br>${esc(lead.school)}</p><p><b>Lead type</b><br>${esc(leadType(lead))}</p><p><b>Location</b><br>${esc(leadLocation(lead)||'—')}</p><p><b>Contact</b><br>${esc(lead.person||'—')} · ${esc(lead.phone||'—')}</p><p><b>Students in quotation</b><br>${c.n.toLocaleString('en-IN')}</p><p><b>Student strength</b><br>Updated from per-grade counts</p></section>
  <h2>Programme bundles and services</h2><table><thead><tr><th>Item</th><th>Calculation</th><th class="amount">Amount</th></tr></thead><tbody>${lineRows||'<tr><td colspan="3">No quotation items</td></tr>'}</tbody></table>
- <div class="totals"><p><span>Programme bundle subtotal</span><b>${inr(c.programBase)}</b></p><p><span>Service visits subtotal</span><b>${inr(c.serviceBase)}</b></p><p><span>Strength discount · ${Number(c.tier.pct)||0}%</span><b>−${inr(c.d1)}</b></p>${c.sp?`<p><span>${esc(c.sp.name)} · ${Number(c.sp.pct)||0}%</span><b>−${inr(c.d2)}</b></p>`:''}<p class="grand"><span>Total quotation</span><span>${inr(c.total)}</span></p></div>
- <section class="offer"><p>FINAL BUNDLE OFFER · PER STUDENT</p><strong>${inr(c.per)} / student</strong><p class="muted">Includes selected subject groups, grade-wise student counts, selected service visits, and applicable discounts.</p></section>
+ <div class="totals"><p><span>Programme bundle subtotal</span><b>${inr(c.programBase-(c.packageBase||0))}</b></p>${c.packageBase?`<p><span>Bundle packages subtotal (all-inclusive)</span><b>${inr(c.packageBase)}</b></p>`:''}<p><span>Service visits subtotal</span><b>${inr(c.serviceBase)}</b></p><p><span>Strength discount · ${Number(c.tier.pct)||0}%</span><b>−${inr(c.d1)}</b></p>${c.sp?`<p><span>${esc(c.sp.name)} · ${Number(c.sp.pct)||0}%</span><b>−${inr(c.d2)}</b></p>`:''}<p class="grand"><span>Total quotation</span><span>${inr(c.total)}</span></p></div>
+ <section class="offer"><p>FINAL BUNDLE OFFER · PER STUDENT</p><strong>${inr(c.per)} / student</strong><p class="muted">Includes selected subject groups and bundle packages, grade-wise student counts, selected service visits, and applicable discounts.</p></section>
  <p class="footer">This quotation is prepared for ${esc(lead.school)} by SPECTROPY. Student strength is the sum of the grade counts shown above. Prices are in Indian Rupees.</p></body></html>`);
  win.document.close();win.focus();setTimeout(()=>win.print(),250);
 }
@@ -391,6 +395,7 @@ V.cat=()=>{const subjects=S.subjects||DEFAULT_SUBJECTS,root=isSuperAdmin();
  ${root?`<div class="panel"><div class="bar2"><div><h3>Super Admin settings · Subjects & bundles</h3><p class="sub">${groupSummary||'No subject groups configured'}</p></div><button class="ghost sm" data-add="subjectConfig">Configure</button></div><p class="sub">Current subjects: ${(S.subjects||[]).map(esc).join(', ')||'Not configured'}</p></div>`:''}
  <div class="panel"><div class="bar2" style="margin:0 0 8px"><div><h3>Programmes</h3>${root?'<p class="sub">Set each programme’s price per student for every subject. Quote bundle prices are summed from the selected subject group.</p>':''}</div>${root?'<button class="hot sm" data-add="prod">+ Programme</button>':''}</div><div class="scroll"><table class="stack"><thead><tr><th>Programme</th><th>Grades</th>${subjects.map(subject=>`<th class="n">${esc(subject)} / student</th>`).join('')}<th>Active</th><th>Actions</th></tr></thead><tbody>${productRows||`<tr><td colspan="${subjects.length+4}" class="empty">No programmes configured</td></tr>`}</tbody></table></div></div>
  <div class="panel"><div class="bar2" style="margin:0 0 8px"><div><h3>Services</h3><p class="sub">Per-visit services are charged per school for the visits chosen in the quotation.${root?' Programme-priced services (for example Video Lectures or Digital Teaching Content) use a separate price for each programme, charged per student or per grade.':''}</p></div><button class="hot sm" data-add="svc">+ Service</button></div><div class="scroll"><table class="stack"><thead><tr><th>Service</th><th>Charged</th><th>Price</th><th>Active</th><th>Actions</th></tr></thead><tbody>${S.services.map(s=>`<tr><td><b>${esc(s.name)}</b></td><td>${esc(SERVICE_BASIS[s.basis]||SERVICE_BASIS.visit)}</td><td>${isProgramService(s)?serviceRateSummary(s):`<input type="number" min="0" step="0.01" style="width:110px" data-sc="${esc(s.id)}" value="${s.cost}" aria-label="Cost per visit for ${esc(s.name)}">`}</td><td><input type="checkbox" data-sa="${esc(s.id)}" ${s.on!==false?'checked':''} aria-label="${s.on===false?'Activate':'Deactivate'} ${esc(s.name)}"></td><td><div class="contact-actions"><button class="ghost sm" data-edit-svc="${esc(s.id)}">${isProgramService(s)&&root?'Edit / set prices':'Edit'}</button><button class="ghost sm" data-delete-svc="${esc(s.id)}">Delete</button></div></td></tr>`).join('')}</tbody></table></div></div>
+ ${packagePanel(root)}
  <div class="row2"><div class="panel"><h3>Strength discount slabs</h3><table><thead><tr><th>From students</th><th class="n">Discount %</th></tr></thead><tbody>${S.tiers.map((t,k)=>`<tr><td><input type="number" min="0" step="1" data-tm="${k}" value="${t.min}" aria-label="Min students"></td><td class="n"><input type="number" min="0" max="100" step="0.01" data-tp="${k}" value="${t.pct}" aria-label="Percent"></td></tr>`).join('')}</tbody></table><button class="ghost sm" style="margin-top:8px" data-add="tier">+ Slab</button></div>
  <div class="panel"><div class="bar2" style="margin:0 0 8px"><h3>Special discounts</h3><button class="hot sm" data-add="spec">+ Discount</button></div><table class="stack"><thead><tr><th>Name</th><th class="n">%</th><th>Needs admin approval</th></tr></thead><tbody>${S.specials.map(s=>`<tr><td>${esc(s.name)}</td><td class="n">${s.pct}%</td><td>${s.approval?'<span class="tag y">Yes</span>':'No'}</td></tr>`).join('')}</tbody></table></div></div>
  <div class="row2"><div class="panel"><h3>Collection schedule (invoices)</h3>${S.sched.map(s=>`<div class="bar"><span>${esc(s.label)}</span><i style="width:${s.pct}%"></i><em>${s.pct}% · +${s.days}d</em></div>`).join('')}</div>
@@ -425,6 +430,65 @@ V.pteam=()=>{const staff=S.users.filter(u=>u.partnerId===me().id);
  ${staff.length?peopleTable(staff):'<p class="empty">No sales staff yet. Add your first team member to give them a login.</p>'}
  ${staff.length?`<div class="panel" style="margin-top:16px"><h3>Team performance</h3><div class="scroll"><table class="stack report-table"><thead><tr><th>Staff</th><th class="n">Assigned</th><th class="n">Added</th><th class="n">Open</th><th class="n">Won</th><th class="n">Won value</th><th class="n">Collected</th></tr></thead><tbody>${stats}</tbody></table></div></div>`:''}`};
 
+/* ---- bundle packages: programme + subject group + services at one combined price per student ---- */
+function packageListPrice(pkg){
+ const product=S.products.find(item=>item.id===pkg.p),group=(S.subjectGroups||[]).find(item=>item.id===pkg.group);
+ const prices=group?.subjects.map(subject=>product?.subjectPrices?.[subject]);
+ return prices?.length&&prices.every(price=>price!=null&&price!==''&&Number.isFinite(Number(price)))?prices.reduce((sum,price)=>sum+Number(price),0):null;
+}
+function packageIncludes(pkg){
+ const product=S.products.find(item=>item.id===pkg.p),group=(S.subjectGroups||[]).find(item=>item.id===pkg.group);
+ const services=(pkg.services||[]).map(entry=>({...entry,name:S.services.find(service=>service.id===entry.id)?.name||'Removed service'}));
+ return `${esc(product?.name||'Missing programme')} · ${esc(group?`${group.name} (${group.subjects.join(' + ')})`:'Missing subject group')}${services.length?`<br><span class="sub">Services: ${esc(packageServiceText(services))}</span>`:''}`;
+}
+function packagePanel(root){
+ const list=S.packages||[];
+ const rows=list.map(pkg=>{const listPrice=packageListPrice(pkg);
+  return `<tr><td><b>${esc(pkg.name)}</b>${pkg.description?`<br><span class="sub">${esc(pkg.description)}</span>`:''}</td><td>${packageIncludes(pkg)}</td><td class="n">${listPrice==null?'<span class="sub">Not configured</span>':inr(listPrice)}</td><td class="n"><b>${inr(pkg.price)}</b></td><td>${root?`<input type="checkbox" data-pka="${esc(pkg.id)}" ${pkg.on!==false?'checked':''} aria-label="${pkg.on===false?'Activate':'Deactivate'} ${esc(pkg.name)}">`:pkg.on===false?'No':'Yes'}</td><td>${root?`<div class="contact-actions"><button class="ghost sm" data-edit-pkg="${esc(pkg.id)}">Edit</button><button class="ghost sm" data-delete-pkg="${esc(pkg.id)}">Delete</button></div>`:''}</td></tr>`}).join('');
+ return `<div class="panel"><div class="bar2" style="margin:0 0 8px"><div><h3>Bundle packages</h3><p class="sub">A package combines a programme, a subject group and services under one all-inclusive price per student. Packages can be chosen for any grade in a quotation.${root?'':' Packages are set up by the Super Admin.'}</p></div>${root?'<button class="hot sm" data-add="pkg">+ Package</button>':''}</div><div class="scroll"><table class="stack"><thead><tr><th>Package</th><th>Includes</th><th class="n">Subjects at list price / student</th><th class="n">Package price / student</th><th>Active</th><th>Actions</th></tr></thead><tbody>${rows||'<tr><td colspan="6" class="empty">No bundle packages yet</td></tr>'}</tbody></table></div></div>`;
+}
+function packageFormHtml(pkg){
+ const groups=S.subjectGroups||[],products=S.products.filter(product=>product.active||product.id===pkg?.p);
+ const services=S.services.filter(service=>service.on!==false||pkg?.services?.some(entry=>entry.id===service.id));
+ const option=(value,label,selected)=>`<option value="${esc(value)}"${selected?' selected':''}>${esc(label)}</option>`;
+ const serviceRows=services.map(service=>{const entry=pkg?.services?.find(item=>item.id===service.id),visitBased=!isProgramService(service)&&(service.basis||'visit')==='visit';
+  return `<div class="f quote-service"><label><input type="checkbox" name="svc_${esc(service.id)}" ${entry?'checked':''}> ${esc(service.name)}</label>${visitBased?`<label>Visits<input name="visits_${esc(service.id)}" ${COUNT_ATTRS} value="${entry?.visits||1}" aria-label="Visits included for ${esc(service.name)}"></label>`:'<span class="sub">Included</span>'}</div>`}).join('')||'<p class="sub">No active services.</p>';
+ return `<div class="full lead-form-grid" id="pkgForm">
+ <label>Package name<input name="name" value="${esc(pkg?.name||'')}" maxlength="160" required></label>
+ <label>Price per student, all-inclusive (₹)<input name="price" type="number" min="0" step="0.01" value="${pkg?.price??''}" required></label>
+ <label class="full">Description (optional)<textarea name="description" rows="2" maxlength="500">${esc(pkg?.description||'')}</textarea></label>
+ <label>Programme<select name="p" required><option value="">Choose programme</option>${products.map(product=>option(product.id,product.name,product.id===pkg?.p)).join('')}</select></label>
+ <label>Subject group<select name="group" required><option value="">Choose subject group</option>${groups.map(group=>option(group.id,`${group.name} · ${group.subjects.join(' + ')}`,group.id===pkg?.group)).join('')}</select></label>
+ <p class="full sub" id="pkgRef" aria-live="polite"></p>
+ <fieldset class="full"><legend>Services included in the package</legend>${serviceRows}</fieldset></div>`;
+}
+function updatePackageReference(){
+ const form=$('frm'),ref=$('pkgRef');if(!ref)return;
+ const listPrice=packageListPrice({p:form.elements.p?.value,group:form.elements.group?.value}),price=Number(form.elements.price?.value);
+ ref.textContent=listPrice==null?'Choose a programme and subject group to see the list price of its subjects.':
+  `Subjects at list price: ${inr(listPrice)} per student${form.elements.price?.value!==''&&Number.isFinite(price)?` · package price: ${inr(price)} per student${price<listPrice?` (saves ${inr(listPrice-price)} on subjects alone)`:''}`:''}. Included services are covered by the package price.`;
+}
+function readPackageForm(f){
+ const name=String(f.name||'').trim();if(!name)throw new Error('Enter a package name.');
+ if(name.length>160)throw new Error('Keep the package name under 160 characters.');
+ if(String(f.price??'')===''||!Number.isFinite(Number(f.price))||Number(f.price)<0)throw new Error('Enter a valid all-inclusive price per student.');
+ if(!S.products.some(product=>product.id===f.p))throw new Error('Choose the programme included in the package.');
+ if(!(S.subjectGroups||[]).some(group=>group.id===f.group))throw new Error('Choose the subject group included in the package.');
+ const services=S.services.filter(service=>f[`svc_${service.id}`]).map(service=>{
+  if(f[`visits_${service.id}`]==null)return{id:service.id};
+  const visits=Number(f[`visits_${service.id}`]);
+  if(!Number.isInteger(visits)||visits<1||visits>1000)throw new Error(`Enter between 1 and 1,000 visits for ${service.name}.`);
+  return{id:service.id,visits};
+ });
+ const description=String(f.description||'').trim().slice(0,500);
+ return{name,description,p:f.p,group:f.group,services,price:Number(f.price)};
+}
+function deletePackage(id){
+ const pkg=(S.packages||[]).find(item=>item.id===id);if(!pkg)return;
+ if(packageHasQuotes(id)){sync('This package is used in a quotation and cannot be deleted. Deactivate it instead.');return}
+ if(!window.confirm(`Permanently delete the unused package "${pkg.name}"?`))return;
+ S.packages=S.packages.filter(item=>item.id!==id);log(`Deleted unused bundle package ${pkg.name}`);render();
+}
 function serviceRateSummary(service){
  const unit=service.basis==='programGrade'?'grade':'student';
  const priced=S.products.filter(product=>{const rate=service.programRates?.[product.id];return rate!=null&&rate!==''});
@@ -544,6 +608,15 @@ const FORMS={
    if(program){if(root)service.programRates=readProgramRates(f)}else service.cost=Math.max(0,+f.cost||0);
    service.name=name;log('Updated service '+name);
   }]},
+ pkg:()=>['Add bundle package',packageFormHtml(),f=>{
+  if(!isSuperAdmin())throw new Error('Only the Super Admin can set up bundle packages.');
+  const pkg={id:'k'+crypto.randomUUID().replace(/-/g,''),...readPackageForm(f),on:true};
+  S.packages=[...(S.packages||[]),pkg];log(`Added bundle package ${pkg.name} at ${inr(pkg.price)} per student`);
+ }],
+ pkgEdit:id=>{const pkg=(S.packages||[]).find(item=>item.id===id);return[`Edit ${pkg.name}`,`<p class="full sub">Changes apply to new quotations only; saved quotations keep the package as it was quoted.</p>`+packageFormHtml(pkg),f=>{
+  if(!isSuperAdmin())throw new Error('Only the Super Admin can change bundle packages.');
+  Object.assign(pkg,readPackageForm(f));log(`Updated bundle package ${pkg.name} (${inr(pkg.price)} per student)`);
+ }]},
  subjectConfig:()=>{const subjects=S.subjects||DEFAULT_SUBJECTS,groups=S.subjectGroups||DEFAULT_SUBJECT_GROUPS;
   const groupText=groups.map(group=>`${group.name} = ${group.subjects.join(', ')}`).join('\n');
   return['Configure subjects & bundles',`<p class="full sub">One subject per comma-separated value. Define one subject group per line as <b>Group name = Subject, Subject</b>.</p><label class="full">Subjects<textarea name="subjects" rows="3" required>${esc(subjects.join(', '))}</textarea></label><label class="full">Subject groups<textarea name="groups" rows="6" required>${esc(groupText)}</textarea></label>`,f=>{
@@ -568,6 +641,8 @@ const FORMS={
    if(!nextGroups.length||new Set(nextGroups.map(group=>group.name.toLowerCase())).size!==nextGroups.length||
       new Set(nextGroups.map(group=>group.id)).size!==nextGroups.length)
     throw new Error('Enter at least one uniquely named subject group.');
+   const orphaned=packagesUsing(pkg=>!nextGroups.some(group=>group.id===pkg.group));
+   if(orphaned.length)throw new Error(`Keep the subject groups used by bundle packages: ${orphaned.join(', ')}.`);
    S.subjects=nextSubjects;S.subjectGroups=nextGroups;
    for(const product of S.products){if(!product.subjectPrices||typeof product.subjectPrices!=='object')product.subjectPrices={};for(const subject of nextSubjects)if(!(subject in product.subjectPrices))product.subjectPrices[subject]=null}
    log('Updated quotation subjects and subject groups');
@@ -594,11 +669,12 @@ const FORMS={
  quote:()=>{const l=L(open),prev=S.quotes.filter(x=>x.lead===l.id).pop(),groups=S.subjectGroups||[];
   const firstProduct=S.products.find(product=>product.active&&Object.values(product.subjectPrices||{}).some(price=>price!=null));
   const fallbackRow={p:firstProduct?.id||'',group:groups[0]?.id||'',grade:'11',n:0};
-  qDraft={pricingVersion:2,rows:prev?.pricingVersion===2?prev.rows.map(row=>({p:row.p,group:groups.some(group=>group.id===row.group)?row.group:groups[0]?.id||'',grade:row.grade,n:row.n})): [{...fallbackRow}],
+  const activePackage=id=>(S.packages||[]).some(pkg=>pkg.id===id&&pkg.on!==false);
+  qDraft={pricingVersion:2,rows:prev?.pricingVersion===2?prev.rows.map(row=>row.pkg&&activePackage(row.pkg)?{pkg:row.pkg,p:'',group:'',grade:row.grade,n:row.n}:({p:row.p,group:groups.some(group=>group.id===row.group)?row.group:groups[0]?.id||'',grade:row.grade,n:row.n})): [{...fallbackRow}],
    svc:prev?.pricingVersion===2?prev.svc.filter(item=>S.services.some(service=>service.id===item.id&&service.on!==false)).map(item=>({id:item.id,visits:item.visits})):[],
    special:prev?.special||''};
   return['New quotation · '+l.school,'<div class="full" id="qb"></div>',()=>{
-   const snapshot=snapshotBundleQuote(qDraft,{products:S.products,services:S.services,subjectGroups:S.subjectGroups||[],tiers:S.tiers,specials:S.specials});
+   const snapshot=snapshotBundleQuote(qDraft,pricingCatalog());
    const qt={id:'q'+crypto.randomUUID().replace(/-/g,''),lead:l.id,ver:S.quotes.filter(x=>x.lead===l.id).length+1,date:today,...snapshot,status:snapshot.discountSnapshot.special?.approval?'Pending approval':'Draft'};
    const calculated=calcQ(qt);l.strength=calculated.n;S.quotes.push(qt);
    if(['New','Contacted','Meeting','Demo'].includes(l.stage))l.stage='Proposal';
@@ -612,20 +688,26 @@ function keepFocus(container,rebuild){const a=document.activeElement,key=contain
  rebuild();if(!key||a.isConnected)return;
  const n=container.querySelector(key);if(!n)return;n.focus({preventScroll:true});try{if(start!=null)n.setSelectionRange(start,end)}catch{}}
 function quoteRowsHtml(){
- const groups=S.subjectGroups||[],products=S.products.filter(product=>product.active);
+ const groups=S.subjectGroups||[],products=S.products.filter(product=>product.active),packages=(S.packages||[]).filter(pkg=>pkg.on!==false);
+ const gradeSelect=(row,index)=>`<select data-qr="${index}|grade" aria-label="Grade">${Array.from({length:12},(_,i)=>i+1).map(grade=>`<option value="${grade}"${String(grade)===String(row.grade)?' selected':''}>Grade ${grade}</option>`).join('')}</select>`;
+ const countInput=(row,index)=>`<input class="qn" ${COUNT_ATTRS} data-qr="${index}|n" value="${Number(row.n)||''}" placeholder="Students" enterkeyhint="${index<qDraft.rows.length-1?'next':'done'}" aria-label="Students in grade ${esc(row.grade)}"><button type="button" class="ghost sm qdel" data-qd="${index}" aria-label="Remove grade ${esc(row.grade)}">✕</button>`;
+ const itemSelect=row=>`<option value="">Choose programme or package</option><optgroup label="Programmes">${products.map(item=>`<option value="${esc(item.id)}"${!row.pkg&&item.id===row.p?' selected':''}>${esc(item.name)}</option>`).join('')}</optgroup>${packages.length?`<optgroup label="Bundle packages">${packages.map(pkg=>`<option value="pkg:${esc(pkg.id)}"${pkg.id===row.pkg?' selected':''}>${esc(pkg.name)} · ${inr(pkg.price)}/student</option>`).join('')}</optgroup>`:''}`;
  return qDraft.rows.map((row,index)=>{
+  if(row.pkg){const pkg=packages.find(item=>item.id===row.pkg);
+   return `<div class="qrow"><select data-qr="${index}|p" aria-label="Programme or bundle package">${itemSelect(row)}</select><span class="sub qpkg">All-inclusive package</span>${gradeSelect(row,index)}${countInput(row,index)}</div><p class="sub">${pkg?`${esc(pkg.name)} package · ${packageIncludes(pkg)} · <b>${inr(pkg.price)} per student</b>`:'This package is no longer active. Choose another.'}</p>`;
+  }
   const product=products.find(item=>item.id===row.p),group=groups.find(item=>item.id===row.group);
   const prices=group?.subjects.map(subject=>product?.subjectPrices?.[subject]);
   const configured=!!prices?.length&&prices.every(price=>price!=null&&Number.isFinite(Number(price)));
   const unit=configured?prices.reduce((sum,price)=>sum+Number(price),0):0;
-  return `<div class="qrow"><select data-qr="${index}|p" aria-label="Programme"><option value="">Choose programme</option>${products.map(item=>`<option value="${esc(item.id)}"${item.id===row.p?' selected':''}>${esc(item.name)}</option>`).join('')}</select><select data-qr="${index}|group" aria-label="Subject group"><option value="">Choose group</option>${groups.map(item=>`<option value="${esc(item.id)}"${item.id===row.group?' selected':''}>${esc(item.name)} · ${esc(item.subjects.join('+'))}</option>`).join('')}</select><select data-qr="${index}|grade" aria-label="Grade">${Array.from({length:12},(_,i)=>i+1).map(grade=>`<option value="${grade}"${String(grade)===String(row.grade)?' selected':''}>Grade ${grade}</option>`).join('')}</select><input class="qn" ${COUNT_ATTRS} data-qr="${index}|n" value="${Number(row.n)||''}" placeholder="Students" enterkeyhint="${index<qDraft.rows.length-1?'next':'done'}" aria-label="Students in grade ${esc(row.grade)}"><button type="button" class="ghost sm qdel" data-qd="${index}" aria-label="Remove grade ${esc(row.grade)}">✕</button></div><p class="sub">${group?`${esc(group.name)} bundle · ${esc(group.subjects.join(' + '))} · ${configured?`${inr(unit)} per student`:'Set all subject prices in Super Admin settings'}`:'Choose a subject group.'}</p>`;
+  return `<div class="qrow"><select data-qr="${index}|p" aria-label="Programme or bundle package">${itemSelect(row)}</select><select data-qr="${index}|group" aria-label="Subject group"><option value="">Choose group</option>${groups.map(item=>`<option value="${esc(item.id)}"${item.id===row.group?' selected':''}>${esc(item.name)} · ${esc(item.subjects.join('+'))}</option>`).join('')}</select>${gradeSelect(row,index)}${countInput(row,index)}</div><p class="sub">${group?`${esc(group.name)} bundle · ${esc(group.subjects.join(' + '))} · ${configured?`${inr(unit)} per student`:'Set all subject prices in Super Admin settings'}`:'Choose a subject group.'}</p>`;
  }).join('')}
 function quoteServicesHtml(){
  return S.services.filter(service=>service.on!==false).map(service=>{
   const selection=qDraft.svc.find(item=>item.id===service.id),visits=selection?.visits||1;
   if(isProgramService(service)){
    const charges=programServiceCharges(service,qDraft.rows,S.products),total=charges.reduce((sum,charge)=>sum+charge.units*charge.rate,0);
-   const quoted=[...new Set(qDraft.rows.map(row=>row.p).filter(Boolean))],missing=quoted.filter(id=>!charges.some(charge=>charge.p===id)).map(id=>S.products.find(product=>product.id===id)?.name).filter(Boolean);
+   const quoted=[...new Set(qDraft.rows.filter(row=>!row.pkg).map(row=>row.p).filter(Boolean))],missing=quoted.filter(id=>!charges.some(charge=>charge.p===id)).map(id=>S.products.find(product=>product.id===id)?.name).filter(Boolean);
    const detail=charges.length?`${inr(total)} · ${service.basis==='programGrade'?`${charges.length} grade${charges.length===1?'':'s'}`:`${charges.reduce((sum,charge)=>sum+charge.units,0)} students`}${missing.length?` · not offered for ${esc(missing.join(', '))}`:''}`:'No price set for the programmes in this quotation';
    return `<div class="f quote-service"><label><input type="checkbox" data-qs="${esc(service.id)}" ${selection?'checked':''}> ${esc(service.name)} · ${esc(SERVICE_BASIS[service.basis].toLowerCase())}</label><span class="sub">${detail}</span></div>`;
   }
@@ -633,11 +715,11 @@ function quoteServicesHtml(){
  }).join('')||'<p class="sub">No active services are available.</p>';
 }
 function quoteSummaryHtml(){const c=calcQ(qDraft);
- return `Program bundle: ${inr(c.programBase)} · Services: ${inr(c.serviceBase)}<br>Strength discount (${c.tier.pct}% at ${c.n} students): −${inr(c.d1)}${c.sp?` · ${esc(c.sp.name)} (${c.sp.pct}%): −${inr(c.d2)}`:''}<br><b class="quote-per-student">Bundle offer per student: ${inr(c.per)}</b><br><b>Total quotation: ${inr(c.total)}</b>`}
+ return `Program bundle: ${inr(c.programBase-c.packageBase)}${c.packageBase?` · Bundle packages: ${inr(c.packageBase)}`:''} · Services: ${inr(c.serviceBase)}<br>Strength discount (${c.tier.pct}% at ${c.n} students): −${inr(c.d1)}${c.sp?` · ${esc(c.sp.name)} (${c.sp.pct}%): −${inr(c.d2)}`:''}<br><b class="quote-per-student">Bundle offer per student: ${inr(c.per)}</b><br><b>Total quotation: ${inr(c.total)}</b>`}
 /* Refresh only the parts that depend on numbers being typed, so the field being edited is never replaced. */
 function qbTotals({services=true}={}){if(services&&$('qbSvc'))$('qbSvc').innerHTML=quoteServicesHtml();if($('qbSum'))$('qbSum').innerHTML=quoteSummaryHtml()}
 function qb(){keepFocus($('qb'),()=>{
- $('qb').innerHTML=`<p class="full sub">Enter the number of students for each grade. The quotation total becomes the lead's updated student strength. Each program bundle price is the sum of its configured subject prices.</p><h4 style="margin:4px 0">Program and subject group by grade</h4>${quoteRowsHtml()}
+ $('qb').innerHTML=`<p class="full sub">Enter the number of students for each grade. The quotation total becomes the lead's updated student strength. Each program bundle price is the sum of its configured subject prices; a bundle package uses its one all-inclusive price per student.</p><h4 style="margin:4px 0">Program and subject group, or bundle package, by grade</h4>${quoteRowsHtml()}
  <button type="button" class="ghost sm" id="qadd">+ Add grade</button>
  <h4 style="margin:12px 0 4px">Services</h4><div id="qbSvc">${quoteServicesHtml()}</div>
  <h4 style="margin:12px 0 4px">Special discount</h4><select id="qsp"><option value="">None</option>${S.specials.map(s=>`<option value="${esc(s.id)}"${s.id===qDraft.special?' selected':''}>${esc(s.name)} · ${s.pct}%${s.approval?' (needs approval)':''}</option>`).join('')}</select>
@@ -645,7 +727,7 @@ function qb(){keepFocus($('qb'),()=>{
 })}
 let cur;
 function toggleLeadFormSections(type=$('leadType')?.value){const existing=type==='Existing';document.querySelectorAll('#frm [data-lead-section]').forEach(section=>{const active=(section.dataset.leadSection==='existing')===existing;section.hidden=!active;section.querySelectorAll('input,select,textarea').forEach(field=>field.disabled=!active)})}
-function openForm(k,arg){const[t,h,fn]=FORMS[k](arg);cur=fn;$('frm').innerHTML=`<h3 class="full" style="font-size:22px">${t}</h3>${h}<p class="full sub" id="formError" role="status" aria-live="polite"></p><div class="act"><button type="button" class="ghost" id="cx">Cancel</button><button class="hot">Save</button></div>`;$('dlg').showModal();if(k==='lead')toggleLeadFormSections();if(k==='partner'||k==='userEdit')setPartnerVisibilityFields();if(k==='quote')qb();if(k==='svc')setServiceBasisFields()}
+function openForm(k,arg){const[t,h,fn]=FORMS[k](arg);cur=fn;$('frm').innerHTML=`<h3 class="full" style="font-size:22px">${t}</h3>${h}<p class="full sub" id="formError" role="status" aria-live="polite"></p><div class="act"><button type="button" class="ghost" id="cx">Cancel</button><button class="hot">Save</button></div>`;$('dlg').showModal();if(k==='lead')toggleLeadFormSections();if(k==='partner'||k==='userEdit')setPartnerVisibilityFields();if(k==='quote')qb();if(k==='svc')setServiceBasisFields();if(k==='pkg'||k==='pkgEdit')updatePackageReference()}
 function downloadLeadTemplate(){
  let url;
  try{
@@ -694,12 +776,14 @@ function deleteLead(id){
 function deleteProduct(id){
  const product=S.products.find(item=>item.id===id);if(!product)return;
  if(productHasQuotes(id)){sync('This programme is used in a quotation and cannot be deleted. Deactivate it instead.');return}
+ const inPackages=packagesUsing(pkg=>pkg.p===id);if(inPackages.length){sync(`This programme is part of the bundle package${inPackages.length===1?'':'s'} ${inPackages.join(', ')} and cannot be deleted.`);return}
  if(!window.confirm(`Permanently delete the unused programme "${product.name}"?`))return;
  S.products=S.products.filter(item=>item.id!==id);log(`Deleted unused programme ${product.name}`);render();
 }
 function deleteService(id){
  const service=S.services.find(item=>item.id===id);if(!service)return;
  if(serviceHasQuotes(id)){sync('This service is used in a quotation and cannot be deleted.');return}
+ const inPackages=packagesUsing(pkg=>pkg.services?.some(entry=>entry.id===id));if(inPackages.length){sync(`This service is part of the bundle package${inPackages.length===1?'':'s'} ${inPackages.join(', ')} and cannot be deleted. Remove it from the package first.`);return}
  if(!window.confirm(`Permanently delete the unused service "${service.name}"?`))return;
  S.services=S.services.filter(item=>item.id!==id);log(`Deleted unused service ${service.name}`);render();
 }
@@ -733,8 +817,11 @@ function showTemporaryPassword(result){
 $('credentialDlg').addEventListener('close',()=>{$('credentialContent').replaceChildren()});
 $('frm').addEventListener('submit',async e=>{e.preventDefault();$('formError').textContent='';try{const result=await cur(Object.fromEntries(new FormData(e.target)));$('dlg').close();render();if(result?.temporaryPassword)showTemporaryPassword(result)}catch(error){$('formError').textContent=error instanceof Error?error.message:'Could not save this change.'}});
 $('frm').addEventListener('change',e=>{const t=e.target;if(t.id==='leadType')toggleLeadFormSections(t.value);if(t.id==='svcBasis')setServiceBasisFields();if(t.id==='partnerRole'||t.id==='partnerVisibilityMode')setPartnerVisibilityFields();if(t.dataset.qv){const selection=qDraft?.svc.find(item=>item.id===t.dataset.qv);if(selection){selection.visits=Math.min(1000,Number(t.value)||1);qbTotals({services:false})}}});
-$('frm').addEventListener('input',e=>{const t=e.target;if(!qDraft||!$('qb'))return;
- if(t.dataset.qr){const[k,f]=t.dataset.qr.split('|');qDraft.rows[k][f]=f==='n'?+t.value:t.value;f==='n'?qbTotals():qb()}
+$('frm').addEventListener('input',e=>{const t=e.target;if($('pkgForm')&&['p','group','price'].includes(t.name)){updatePackageReference();return}if(!qDraft||!$('qb'))return;
+ if(t.dataset.qr){const[k,f]=t.dataset.qr.split('|'),row=qDraft.rows[k];
+  if(f==='p'){if(t.value.startsWith('pkg:')){row.pkg=t.value.slice(4);row.p=''}else{delete row.pkg;row.p=t.value;row.group||=(S.subjectGroups||[])[0]?.id||''}}
+  else row[f]=f==='n'?+t.value:t.value;
+  f==='n'?qbTotals():qb()}
  if(t.dataset.qv){const selection=qDraft.svc.find(item=>item.id===t.dataset.qv);if(selection){selection.visits=Math.min(1000,Number(t.value)||1);qbTotals({services:false})}}
  if(t.dataset.qs){qDraft.svc=t.checked?[...qDraft.svc,{id:t.dataset.qs,visits:1}]:qDraft.svc.filter(item=>item.id!==t.dataset.qs);qb()}
  if(t.id==='qsp'){qDraft.special=t.value;qbTotals({services:false})}});
@@ -766,10 +853,12 @@ document.addEventListener('click',async e=>{
  if(d.editProd){openForm('prodEdit',d.editProd);return}
  if(d.deleteProd){deleteProduct(d.deleteProd);return}
  if(d.editSvc){openForm('svcEdit',d.editSvc);return}
+ if(d.editPkg){openForm('pkgEdit',d.editPkg);return}
+ if(d.deletePkg){deletePackage(d.deletePkg);return}
  if(d.deleteSvc){deleteService(d.deleteSvc);return}
  if(d.editUser){openForm('userEdit',d.editUser);return}
  if(d.deleteUser){deleteUser(d.deleteUser);return}
- if(b.id==='qadd'){const last=qDraft.rows.at(-1)||{},grade=last.grade?Math.min(12,+last.grade+1):6;qDraft.rows.push({p:last.p||S.products.find(product=>product.active)?.id||'',group:last.group||(S.subjectGroups||[])[0]?.id||'',grade:String(grade),n:0});return qb()}
+ if(b.id==='qadd'){const last=qDraft.rows.at(-1)||{},grade=last.grade?Math.min(12,+last.grade+1):6;qDraft.rows.push({...(last.pkg?{pkg:last.pkg}:{}),p:last.pkg?'':last.p||S.products.find(product=>product.active)?.id||'',group:last.group||(last.pkg?'':(S.subjectGroups||[])[0]?.id||''),grade:String(grade),n:0});return qb()}
  if(d.qd!=null){qDraft.rows.splice(+d.qd,1);return qb()}
  if(d.v){view=d.v;open=null;q='';window.crmUI.closeMenus();render();scrollTo(0,0);return}
  if(d.add){if(d.add==='partner'&&!isSuperAdmin()){sync('Only the Super Admin can add Channel partners and Distributors.');return}if(d.add==='tier'){S.tiers.push({min:(S.tiers.at(-1)?.min||0)+500,pct:(S.tiers.at(-1)?.pct||0)+2});log('Added a strength discount slab');return render()}return openForm(d.add)}
@@ -790,6 +879,7 @@ document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
  if(d.pr){const[id,index]=d.pr.split('|'),p=S.products.find(x=>x.id===id),subject=(S.subjects||[])[Number(index)];if(p&&subject){p.subjectPrices||={};p.subjectPrices[subject]=t.value===''?null:Number(t.value);log(`Changed ${p.name} ${subject} price to ${p.subjectPrices[subject]==null?'Not configured':inr(p.subjectPrices[subject])}`)}}
  if(d.pa){const p=S.products.find(x=>x.id===d.pa);p.active=t.checked;log(`${p.name} ${t.checked?'activated':'deactivated'}`)}
  if(d.sc){const s=S.services.find(x=>x.id===d.sc);s.cost=+t.value;log(`Changed ${s.name} cost to ${inr(s.cost)}`)}
+ if(d.pka){const pkg=(S.packages||[]).find(x=>x.id===d.pka);if(pkg){pkg.on=t.checked;log(`Bundle package ${pkg.name} ${t.checked?'activated':'deactivated'}`);render()}}
  if(d.sa){const s=S.services.find(x=>x.id===d.sa);s.on=t.checked;log(`${s.name} ${t.checked?'activated':'deactivated'}`);render()}
  if(d.tm!=null){S.tiers[d.tm].min=+t.value;log('Edited strength slab')}
  if(d.tp!=null){S.tiers[d.tp].pct=+t.value;log('Edited strength slab')}

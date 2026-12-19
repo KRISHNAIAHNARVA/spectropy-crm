@@ -13,7 +13,8 @@ const configuredRate = value => value != null && value !== '' && finiteAmount(va
 export function programServiceCharges(service, rows, products = []) {
   const byProgram = new Map();
   for (const row of rows || []) {
-    if (!row || typeof row.p !== 'string') continue;
+    // Bundle package rows already include their services in the package price.
+    if (!row || typeof row.p !== 'string' || row.pkg) continue;
     if (!byProgram.has(row.p)) byProgram.set(row.p, { students: 0, grades: new Set(), name: row.programName });
     const entry = byProgram.get(row.p);
     entry.students += Number(row.n) || 0;
@@ -33,6 +34,41 @@ export function programServiceCharges(service, rows, products = []) {
   }
   return charges;
 }
+
+/*
+ * A bundle package combines a programme, a subject group (its subjects) and included
+ * services under one price per student. Quotations store this snapshot so later catalogue
+ * changes do not alter a saved quotation.
+ */
+export function packageSnapshot(pkg, { products = [], services = [], subjectGroups = [] } = {}) {
+  if (!pkg) throw new Error('Choose a bundle package for each grade.');
+  const product = products.find(item => item.id === pkg.p);
+  const group = subjectGroups.find(item => item.id === pkg.group);
+  if (!product) throw new Error(`The programme in package ${pkg.name} no longer exists.`);
+  if (!group || !Array.isArray(group.subjects) || !group.subjects.length)
+    throw new Error(`The subject group in package ${pkg.name} no longer exists.`);
+  if (!finiteAmount(pkg.price)) throw new Error(`Set a valid price per student for package ${pkg.name}.`);
+  const included = (pkg.services || []).map(entry => {
+    const service = services.find(item => item.id === entry.id);
+    if (!service) throw new Error(`A service in package ${pkg.name} no longer exists.`);
+    return entry.visits == null ? { id: service.id, name: service.name }
+      : { id: service.id, name: service.name, visits: Number(entry.visits) };
+  });
+  return {
+    pkg: pkg.id,
+    packageName: pkg.name,
+    p: product.id,
+    programName: product.name,
+    group: group.id,
+    groupName: group.name,
+    subjects: [...group.subjects],
+    services: included,
+    unitPrice: Number(pkg.price)
+  };
+}
+
+export const packageServiceText = services => (services || [])
+  .map(item => item.visits ? `${item.name} (${item.visits} visit${item.visits === 1 ? '' : 's'})` : item.name).join(', ');
 
 function discountBreakdown(base, students, quote, tiers, specials) {
   const tier = quote.discountSnapshot?.tier ??
@@ -84,10 +120,40 @@ function calculateLegacyQuote(quote, { products, services, tiers, specials }) {
   };
 }
 
-function calculateBundleQuote(quote, { products, services, tiers, specials, subjectGroups }) {
-  let students = 0, programBase = 0, serviceBase = 0;
+function packageRowLine(row, packages, catalog) {
+  const pkg = packages.find(item => item.id === row.pkg);
+  let detail = row.packageName ? row : null;
+  if (!detail && pkg) {
+    try { detail = packageSnapshot(pkg, catalog); } catch { detail = null; }
+  }
+  const unitPrice = Number(row.unitPrice ?? detail?.unitPrice ?? 0);
+  const count = Number(row.n) || 0;
+  const parts = detail ? [
+    `${detail.programName} · ${detail.groupName} (${detail.subjects.join(', ')})`,
+    detail.services?.length ? `incl. ${packageServiceText(detail.services)}` : ''
+  ].filter(Boolean).join(' · ') : '';
+  return {
+    count, value: unitPrice * count,
+    line: [
+      `${detail?.packageName || pkg?.name || 'Bundle package'} package${parts ? ` — ${parts}` : ''} · Grade ${row.grade}`,
+      `${count} × ${unitPrice} per student (all-inclusive)`,
+      unitPrice * count
+    ]
+  };
+}
+
+function calculateBundleQuote(quote, { products, services, tiers, specials, subjectGroups, packages }) {
+  let students = 0, programBase = 0, serviceBase = 0, packageBase = 0;
   const lines = [];
   for (const row of quote.rows || []) {
+    if (row?.pkg) {
+      const item = packageRowLine(row, packages, { products, services, subjectGroups });
+      students += item.count;
+      programBase += item.value;
+      packageBase += item.value;
+      lines.push(item.line);
+      continue;
+    }
     const product = products.find(item => item.id === row.p);
     const group = subjectGroups.find(item => item.id === row.group);
     const subjects = row.subjects || group?.subjects || [];
@@ -128,7 +194,7 @@ function calculateBundleQuote(quote, { products, services, tiers, specials, subj
   const base = programBase + serviceBase;
   const discount = discountBreakdown(base, students, quote, tiers, specials);
   return {
-    n: students, base, programBase, serviceBase,
+    n: students, base, programBase, serviceBase, packageBase,
     tier: discount.tier, sp: discount.special,
     d1: discount.strengthDiscount, d2: discount.specialDiscount,
     total: discount.total, lines, per: students ? discount.total / students : 0,
@@ -142,7 +208,8 @@ export function calculateQuote(quote, catalog) {
     services: catalog.services || [],
     tiers: catalog.tiers || [],
     specials: catalog.specials || [],
-    subjectGroups: catalog.subjectGroups || []
+    subjectGroups: catalog.subjectGroups || [],
+    packages: catalog.packages || []
   };
   return quote.pricingVersion === 2
     ? calculateBundleQuote(quote, data)
@@ -151,6 +218,14 @@ export function calculateQuote(quote, catalog) {
 
 export function snapshotBundleQuote(draft, catalog) {
   const rows = (draft.rows || []).map(row => {
+    if (row.pkg) {
+      const pkg = (catalog.packages || []).find(item => item.id === row.pkg && item.on !== false);
+      if (!pkg) throw new Error('Choose an active bundle package for each grade.');
+      const count = Number(row.n);
+      if (!Number.isInteger(count) || count < 0)
+        throw new Error('Enter a whole-number student count for each grade.');
+      return { ...packageSnapshot(pkg, catalog), grade: row.grade, n: count };
+    }
     const product = catalog.products.find(item => item.id === row.p && item.active);
     const group = catalog.subjectGroups.find(item => item.id === row.group);
     if (!product) throw new Error('Choose an active programme for each grade.');

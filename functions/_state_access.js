@@ -1,4 +1,4 @@
-import { isProgramService, programServiceCharges } from '../src/quotation-pricing.mjs';
+import { isProgramService, packageSnapshot, programServiceCharges } from '../src/quotation-pricing.mjs';
 
 const clone = value => JSON.parse(JSON.stringify(value));
 const periodKey = value => typeof value === 'string' ? value.trim().toLowerCase().replace(/\s+/g, ' ') : '';
@@ -170,7 +170,7 @@ export function mergeUserState(existing, incoming, actor) {
   const catalogKeys = ['products', 'services', 'tiers', 'specials', 'sched', 'rel', 'releaseDay'];
   const protectedKeys = [
     ...(!has(actor, 'catalog') ? catalogKeys : []),
-    ...(!isSuperAdmin(actor) ? ['subjects', 'subjectGroups'] : []),
+    ...(!isSuperAdmin(actor) ? ['subjects', 'subjectGroups', 'packages'] : []),
     ...(!userManager ? ['users'] : []),
     ...(!teamManager && !partnerManager ? ['released'] : [])
   ];
@@ -268,7 +268,8 @@ export function mergeUserState(existing, incoming, actor) {
       item => validProduct(item, incoming.subjects) && (isSuperAdmin(actor) || hasNoSubjectPrices(item)),
       (before, after) => validProduct(after, incoming.subjects) && before.id === after.id &&
         (isSuperAdmin(actor) || same(before.subjectPrices, after.subjectPrices)),
-      item => !existing.quotes.some(quote => quote.rows?.some(row => row.p === item.id)));
+      item => !existing.quotes.some(quote => quote.rows?.some(row => row.p === item.id)) &&
+        !(existing.packages || []).some(pkg => pkg.p === item.id));
     if (productResult.error) return productResult;
     products = productResult.value;
     const serviceResult = mergeVisibleItems(existing.services, incoming.services,
@@ -278,9 +279,29 @@ export function mergeUserState(existing, incoming, actor) {
         (isSuperAdmin(actor) || (before.basis === after.basis &&
           same(before.programRates ?? null, after.programRates ?? null))),
       item => !existing.quotes.some(quote => quote.svc?.some(selection =>
-        (typeof selection === 'string' ? selection : selection.id) === item.id)));
+        (typeof selection === 'string' ? selection : selection.id) === item.id)) &&
+        !(existing.packages || []).some(pkg => pkg.services?.some(entry => entry.id === item.id)));
     if (serviceResult.error) return serviceResult;
     services = serviceResult.value;
+  }
+
+  let packages = existing.packages;
+  if (isSuperAdmin(actor) && incoming.packages !== undefined) {
+    if (!Array.isArray(incoming.packages) || incoming.packages.length > 200)
+      return denied('Invalid bundle packages');
+    const packageCatalog = {
+      products, services, subjectGroups: incoming.subjectGroups ?? existing.subjectGroups ?? []
+    };
+    const packageResult = mergeVisibleItems(existing.packages || [], incoming.packages,
+      new Set((existing.packages || []).map(item => item.id)),
+      item => validPackage(item, packageCatalog),
+      (before, after) => before.id === after.id && validPackage(after, packageCatalog),
+      item => !existing.quotes.some(quote => quote.rows?.some(row => row.pkg === item.id)));
+    if (packageResult.error) return packageResult;
+    // A package must keep pointing at a subject group that still exists.
+    if (packageResult.value.some(pkg => !packageCatalog.subjectGroups.some(group => group.id === pkg.group)))
+      return denied('A subject group used by a bundle package cannot be removed');
+    packages = packageResult.value;
   }
 
   let quotes = existing.quotes;
@@ -341,7 +362,8 @@ export function mergeUserState(existing, incoming, actor) {
       } : {}),
       ...(isSuperAdmin(actor) ? {
         subjects: incoming.subjects ?? existing.subjects,
-        subjectGroups: incoming.subjectGroups ?? existing.subjectGroups
+        subjectGroups: incoming.subjectGroups ?? existing.subjectGroups,
+        ...(packages !== undefined ? { packages } : {})
       } : {}),
       ...(userManager ? { users } : {}),
       ...(teamManager || partnerManager ? { released } : {}),
@@ -455,6 +477,21 @@ const validService = item => item && typeof item.id === 'string' &&
   typeof item.on === 'boolean' &&
   (!isProgramService(item) || validProgramRates(item.programRates));
 
+const validPackage = (item, catalog) => {
+  if (!item || typeof item.id !== 'string' || !item.id || item.id.length > 80 ||
+      typeof item.name !== 'string' || !item.name.trim() || item.name.length > 160 ||
+      (item.description != null && (typeof item.description !== 'string' || item.description.length > 500)) ||
+      typeof item.on !== 'boolean' ||
+      !Number.isFinite(Number(item.price)) || Number(item.price) < 0 ||
+      !catalog.products.some(product => product.id === item.p) ||
+      !catalog.subjectGroups.some(group => group.id === item.group) ||
+      !Array.isArray(item.services) || item.services.length > 50) return false;
+  const ids = item.services.map(entry => entry?.id);
+  return new Set(ids).size === ids.length && item.services.every(entry => entry &&
+    catalog.services.some(service => service.id === entry.id) &&
+    (entry.visits == null || (Number.isInteger(entry.visits) && entry.visits >= 1 && entry.visits <= 1000)));
+};
+
 const validProgramRates = rates => !!rates && typeof rates === 'object' && !Array.isArray(rates) &&
   Object.keys(rates).length <= 200 &&
   Object.entries(rates).every(([programId, price]) => programId.length <= 80 &&
@@ -544,6 +581,17 @@ function validQuoteCreate(quote, state, leadIds) {
   const groups = state.subjectGroups || [];
   let students = 0;
   for (const row of quote.rows) {
+    if (row?.pkg) {
+      const pkg = (state.packages || []).find(item => item.id === row.pkg && item.on !== false);
+      const count = Number(row.n);
+      if (!pkg || !Number.isInteger(count) || count < 0 ||
+          typeof row.grade !== 'string' || !/^(?:[1-9]|1[0-2])$/.test(row.grade)) return false;
+      let expected;
+      try { expected = packageSnapshot(pkg, state); } catch { return false; }
+      if (Object.entries(expected).some(([key, value]) => !same(row[key], value))) return false;
+      students += count;
+      continue;
+    }
     const product = state.products.find(item => item.id === row?.p && item.active);
     const group = groups.find(item => item.id === row?.group);
     const count = Number(row?.n);
