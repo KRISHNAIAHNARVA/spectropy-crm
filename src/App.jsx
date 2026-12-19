@@ -132,16 +132,17 @@ export default function App() {
       aria-label="Main navigation"
       aria-hidden={!navVisible}
     >
-      {ui.navItems.map(([key, label]) => <button
+      {ui.navItems.map(([key, label, href]) => <a
         key={key}
-        type="button"
+        href={href}
+        className="nav-link"
         data-v={key}
         aria-current={key === ui.activeView ? 'page' : false}
         onClick={() => {
           if (mobile) setNavOpen(false);
           setActionOpen(false);
         }}
-      >{label}</button>)}
+      >{label}</a>)}
     </nav>
     <div className="note" id="sync" aria-live="polite">{ui.syncText}</div>
     <main id="main" dangerouslySetInnerHTML={{ __html: ui.mainHtml }} />

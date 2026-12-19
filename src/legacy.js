@@ -99,6 +99,22 @@ const SEED=()=>({v:3,
  inv:[],pays:[],released:{},
  log:[]});
 let S,view='dash',open=null,q='',currentUserId='u1',accounts=[],teamSchools=[],profile={email:'',name:'',phone:'',avatarDataUrl:''},profileMessage='';
+/* ---- pages: every menu item has its own address; navigation renders in place without reloading ---- */
+const ROUTES={dash:'/dashboard',leads:'/leads',fu:'/follow-ups',inv:'/invoices',quotes:'/quotations',earn:'/incentives',rep:'/reports',log:'/activity-log',cat:'/catalog',part:'/partners',team:'/team',pteam:'/my-sales-team',profile:'/profile'};
+const pagePath=(v,o)=>o?`/leads/${encodeURIComponent(o)}`:ROUTES[v]||ROUTES.dash;
+function readRoute(){
+ const path=location.pathname.replace(/\/+$/,'')||'/',lead=path.match(/^\/leads\/([^/]+)$/);
+ if(lead){view='leads';try{open=decodeURIComponent(lead[1])}catch{open=null}return}
+ open=null;view=Object.keys(ROUTES).find(key=>ROUTES[key]===path)||'dash';
+}
+/* Show another page: records it in the browser history so Back/Forward and refresh keep the page. */
+function go(nextView,nextOpen=null){
+ view=nextView;open=nextOpen;q='';window.crmUI.closeMenus();
+ const path=pagePath(view,open);if(location.pathname!==path)history.pushState(null,'',path);
+ render();scrollTo(0,0);
+}
+readRoute();
+window.addEventListener('popstate',()=>{readRoute();q='';if(S)render()});
 const hot=window.claude?.hot;
 const me=()=>S.users.find(u=>u.id===currentUserId)||S.users[0];
 const SCOPED_PARTNER_PERMS=['allLeads','assign','invoices','reports'];
@@ -191,8 +207,12 @@ function tabs(){const u=me();if(u.role==='School')return[['dash','Overview'],['q
 function fillMe(){const sel=$('me'),u=S.users.find(x=>x.id===currentUserId)||S.users.find(x=>x.id==='u1');currentUserId=u.id;sel.innerHTML=`<option value="${esc(u.id)}">${esc(u.name)}</option>`;sel.value=u.id}
 let render=function(){const t=tabs();if(!t.some(x=>x[0]===view)&&view!=='profile')view='dash';
  const action=renderActionMenu();
- window.crmUI.update({navItems:t,activeView:view,userName:me().name,avatarUrl:profile.avatarDataUrl||'/icon.png',
-  dueCount:action.dueCount,actionHtml:action.html,mainHtml:open?leadPage(L(open)):V[view]()});}
+ window.crmUI.update({navItems:t.map(([key,label])=>[key,label,pagePath(key)]),activeView:view,userName:me().name,avatarUrl:profile.avatarDataUrl||'/icon.png',
+  dueCount:action.dueCount,actionHtml:action.html,mainHtml:open?leadPage(L(open)):V[view]()});
+ // Pages the user cannot open (or a lead they cannot see) settle on an allowed page; keep the address in step.
+ const path=pagePath(view,open);if(location.pathname!==path)history.replaceState(null,'',path);
+ const lead=open&&L(open),label=lead?lead.school:view==='profile'?'Profile':t.find(x=>x[0]===view)?.[1];
+ document.title=label?`${label} · SPECTROPY CRM`:'SPECTROPY CRM';}
 
 const kpi=(v,l,a)=>`<div class="kpi${a?' a':''}"><b>${v}</b><span>${l}</span></div>`;
 const chartColors=['a1','a2','b1','b2','c1','c2'];
@@ -201,7 +221,7 @@ const stageColors={New:'a2',Contacted:'b1',Meeting:'b2',Demo:'b1',Proposal:'c1',
 const stageTag=s=>`<span class="tag ${stageColors[s]||''}">${esc(s)}</span>`;
 const myFu=()=>{const ids=new Set(myLeads().filter(isLeadActive).map(l=>l.id));return S.fu.filter(f=>ids.has(f.lead)&&(can('allLeads')||me().role==='School'||f.by===me().id||L(f.lead)?.to===me().id))};
 function renderActionMenu(){const due=myFu().filter(f=>!f.done&&f.due<=today).sort((a,b)=>a.due.localeCompare(b.due)),earnTab=tabs().find(x=>x[0]==='earn'),earned=(can('team')&&can('allLeads'))||isPartnerManager()?S.users.flatMap(u=>earnings(u.id)):earnings(me().id),eligible=earned.filter(x=>x.ok&&!x.rel).reduce((sum,x)=>sum+x.amt,0);
- const notices=due.length?due.slice(0,5).map(f=>{const lead=L(f.lead);return `<a class="notification-item" href="#" data-open="${esc(f.lead)}"><span class="tag ${f.due<today?'r':''}">${f.due<today?'Overdue':'Due today'}</span><strong>${esc(lead?.school||'Lead')}</strong><span>${esc(f.note||'Follow-up')}</span></a>`}).join(''):'<p class="muted">No follow-ups due today.</p>';
+ const notices=due.length?due.slice(0,5).map(f=>{const lead=L(f.lead);return `<a class="notification-item" href="${esc(pagePath('leads',f.lead))}" data-open="${esc(f.lead)}"><span class="tag ${f.due<today?'r':''}">${f.due<today?'Overdue':'Due today'}</span><strong>${esc(lead?.school||'Lead')}</strong><span>${esc(f.note||'Follow-up')}</span></a>`}).join(''):'<p class="muted">No follow-ups due today.</p>';
  const html=`<button type="button" class="action-menu-row" data-v="profile"><span>Profile</span><span class="muted">Account details and password</span></button><section class="action-section"><h3>Notifications <span class="muted">${due.length} due</span></h3>${notices}${due.length>5?'<button type="button" class="ghost sm" data-v="fu">View all follow-ups</button>':''}</section>${earnTab?`<button type="button" class="action-menu-row" data-v="earn"><span>${esc(earnTab[1])}</span><span class="muted">${inr(eligible)} eligible</span></button>`:''}<div class="menu-divider" role="separator"></div><button type="button" class="action-logout" data-logout="true">Log out</button>`;
  return {html,dueCount:due.length}}
 
@@ -215,17 +235,17 @@ V.dash=()=>{const u=me(),ls=myLeads().filter(l=>u.role==='School'||isLeadActive(
  <div class="kpis">${kpi(open_.length,'open opportunities')}${kpi(won.length,'opportunities won')}${kpi(inr(wonV),'contract value won')}${kpi(inr(col),'fees collected')}${u.rate?kpi(inr(earned),isPartner(u)?'commission earned':'incentive earned',1):kpi(inr(wonV-col),'still to collect',1)}</div>
  <div class="row2"><div class="panel"><h3>Today's follow-ups</h3>${fuList(due)}</div>
  <div class="panel"><h3>Leads by stage</h3>${bars(STAGES.map(s=>[s,ls.filter(l=>l.stage===s).length]))}</div></div>`};
-const fuList=l=>l.length?`<table class="stack"><tbody>${l.sort((a,b)=>a.due.localeCompare(b.due)).map(f=>`<tr><td><span class="tag ${f.done?'g':f.due<today?'r':f.due===today?'y':''}">${f.done?'Done':f.due<today?'Overdue':f.due===today?'Today':f.due}</span></td><td><b>${esc(f.type)}</b> · <a href="#" data-open="${f.lead}">${esc(L(f.lead)?.school)}</a><br>${esc(f.note)}${f.out?`<br><span class="sub">Outcome: ${esc(f.out)}</span>`:''}</td><td class="sub">${esc(uName(f.by))}</td><td>${f.done||me().role==='School'?'':`<button class="ghost sm" data-done="${f.id}">Mark done</button>`}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Nothing here</p>';
+const fuList=l=>l.length?`<table class="stack"><tbody>${l.sort((a,b)=>a.due.localeCompare(b.due)).map(f=>`<tr><td><span class="tag ${f.done?'g':f.due<today?'r':f.due===today?'y':''}">${f.done?'Done':f.due<today?'Overdue':f.due===today?'Today':f.due}</span></td><td><b>${esc(f.type)}</b> · <a href="${esc(pagePath('leads',f.lead))}" data-open="${esc(f.lead)}">${esc(L(f.lead)?.school)}</a><br>${esc(f.note)}${f.out?`<br><span class="sub">Outcome: ${esc(f.out)}</span>`:''}</td><td class="sub">${esc(uName(f.by))}</td><td>${f.done||me().role==='School'?'':`<button class="ghost sm" data-done="${f.id}">Mark done</button>`}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Nothing here</p>';
 
 V.leads=()=>{let ls=myLeads();const st=$('fst')?.value||'',type=$('ftype')?.value||'',active=$('factive')?.value||'active';if(active==='active')ls=ls.filter(isLeadActive);if(active==='inactive')ls=ls.filter(l=>!isLeadActive(l));if(st)ls=ls.filter(l=>l.stage===st);if(type)ls=ls.filter(l=>leadType(l)===type);if(q)ls=ls.filter(l=>(l.school+l.person+leadLocation(l)+l.phone+leadType(l)+(l.renewalPeriod||'')).toLowerCase().includes(q.toLowerCase()));
  return `<div class="bar2"><h2>School leads</h2><div class="f"><input id="q" placeholder="Search school, person, area or location" value="${esc(q)}" aria-label="Search"><select id="factive" aria-label="Lead status"><option value="active"${active==='active'?' selected':''}>Active leads</option><option value="inactive"${active==='inactive'?' selected':''}>Inactive leads</option><option value="all"${active==='all'?' selected':''}>All leads</option></select><select id="ftype" aria-label="Lead type"><option value="">All types</option><option value="New"${type==='New'?' selected':''}>New</option><option value="Existing"${type==='Existing'?' selected':''}>Existing</option></select><select id="fst" aria-label="Stage"><option value="">All stages</option>${STAGES.map(s=>`<option${s===st?' selected':''}>${s}</option>`).join('')}</select>${can('addLeads')?'<button type="button" class="ghost" id="leadTemplate">CSV template</button><label class="lead-upload">Upload CSV<input id="leadCsv" type="file" accept=".csv,text/csv" aria-label="Upload leads CSV"></label><button class="hot" data-add="lead">+ Add lead</button>':''}</div></div><p class="sub">Upload up to 500 leads per CSV. Type, School, and Student Strength are required. Existing schools do not need a prior CRM record; include a Renewal Cycle. Replace the template sample row with real lead data; the marked sample is skipped. Leads with follow-ups, quotes, invoices, payments, renewal links, incentives, or school logins cannot be deleted; deactivate them instead. Inactive leads stay available in reports and the Inactive leads filter.</p>
  <div class="scroll"><table class="stack"><thead><tr><th>School</th><th>Type / cycle</th><th>Decision maker</th><th class="n">Strength</th><th>Source</th><th>Assigned to</th><th>Stage</th><th>Active</th><th>Actions</th></tr></thead><tbody>
- ${ls.map(l=>`<tr><td><a href="#" data-open="${l.id}"><b>${esc(l.school)}</b></a><br><span class="sub">${esc(leadLocation(l))}</span></td><td><span class="tag ${leadType(l)==='Existing'?'y':''}">${leadType(l)}</span>${l.renewalPeriod?`<br><span class="sub">${esc(l.renewalPeriod)}</span>`:''}</td><td>${esc(l.person)} (${esc(l.prole)})<br><span class="sub">${esc(l.phone)}</span>${contactActions(l)}</td><td class="n">${(+l.strength).toLocaleString('en-IN')}</td><td>${esc(l.source)}<br><span class="sub">added by ${esc(uName(l.by))}</span></td><td>${can('assign')?`<select data-as="${l.id}" aria-label="Assign">${userOpts(l.to)}</select>`:esc(uName(l.to))}</td><td>${stageTag(l.stage)}</td><td>${canManageLead(l)?`<input type="checkbox" data-la="${esc(l.id)}" ${isLeadActive(l)?'checked':''} aria-label="${isLeadActive(l)?'Deactivate':'Activate'} ${esc(l.school)}">`:isLeadActive(l)?'Active':'Inactive'}</td><td>${canManageLead(l)?`<div class="contact-actions"><button class="ghost sm" data-edit-lead="${esc(l.id)}">Edit</button><button class="ghost sm" data-delete-lead="${esc(l.id)}">Delete</button></div>`:'—'}</td></tr>`).join('')||'<tr><td colspan="9" class="empty">No leads</td></tr>'}</tbody></table></div>`};
+ ${ls.map(l=>`<tr><td><a href="${esc(pagePath('leads',l.id))}" data-open="${esc(l.id)}"><b>${esc(l.school)}</b></a><br><span class="sub">${esc(leadLocation(l))}</span></td><td><span class="tag ${leadType(l)==='Existing'?'y':''}">${leadType(l)}</span>${l.renewalPeriod?`<br><span class="sub">${esc(l.renewalPeriod)}</span>`:''}</td><td>${esc(l.person)} (${esc(l.prole)})<br><span class="sub">${esc(l.phone)}</span>${contactActions(l)}</td><td class="n">${(+l.strength).toLocaleString('en-IN')}</td><td>${esc(l.source)}<br><span class="sub">added by ${esc(uName(l.by))}</span></td><td>${can('assign')?`<select data-as="${l.id}" aria-label="Assign">${userOpts(l.to)}</select>`:esc(uName(l.to))}</td><td>${stageTag(l.stage)}</td><td>${canManageLead(l)?`<input type="checkbox" data-la="${esc(l.id)}" ${isLeadActive(l)?'checked':''} aria-label="${isLeadActive(l)?'Deactivate':'Activate'} ${esc(l.school)}">`:isLeadActive(l)?'Active':'Inactive'}</td><td>${canManageLead(l)?`<div class="contact-actions"><button class="ghost sm" data-edit-lead="${esc(l.id)}">Edit</button><button class="ghost sm" data-delete-lead="${esc(l.id)}">Delete</button></div>`:'—'}</td></tr>`).join('')||'<tr><td colspan="9" class="empty">No leads</td></tr>'}</tbody></table></div>`};
 const userOpts=sel=>S.users.filter(u=>u.active&&u.role!=='School').map(u=>`<option value="${u.id}"${u.id===sel?' selected':''}>${esc(u.name)} · ${esc((ROLES[u.role]||u.role).split(' (')[0])}</option>`).join('');
 
 function leadPage(l){if(!l){open=null;return V[view]()}
  const qs=S.quotes.filter(x=>x.lead===l.id),fu=S.fu.filter(f=>f.lead===l.id),inv=S.inv.filter(i=>i.lead===l.id),school=me().role==='School',active=isLeadActive(l);
- return `<p><a href="#" data-back>← Back to ${school?'overview':'leads'}</a></p>
+ return `<p><a href="${pagePath(view)}" data-back>← Back to ${school?'overview':'leads'}</a></p>
  <div class="bar2"><div><h2>${esc(l.school)}</h2><p class="sub">${leadLocation(l)?`${esc(leadLocation(l))} · `:''}${(+l.strength).toLocaleString('en-IN')} students · ${esc(l.person)} (${esc(l.prole)}) · ${esc(l.phone)} · assigned to ${esc(uName(l.to))}</p><p class="sub">${leadType(l)==='Existing'?`Existing renewal · ${esc(l.renewalPeriod||'cycle not set')}${l.renewalOf&&L(l.renewalOf)?` · linked to ${esc(L(l.renewalOf).school)}`:''}`:'New lead'}</p>${contactActions(l)}</div><div>${stageTag(l.stage)}<p class="sub">${isLeadActive(l)?'Active':'Inactive'}</p>${!school&&canManageLead(l)?`<div class="contact-actions"><button class="ghost sm" data-edit-lead="${esc(l.id)}">Edit</button><button class="ghost sm" data-delete-lead="${esc(l.id)}">Delete</button></div>`:''}</div></div>
  ${school?'':`<div class="panel"><h3>Stage</h3>${active?`<div class="stages">${STAGES.map(s=>`<button class="${s===l.stage?'hot':'ghost'}" data-stage="${s}">${s}</button>`).join('')}</div>`:'<p class="sub">This lead is inactive. Reactivate it to resume pipeline activity.</p>'}${canManageLead(l)?`<label class="f" style="margin-top:8px"><input type="checkbox" data-la="${esc(l.id)}" ${active?'checked':''}> Active lead</label>`:''}${active&&l.stage==='Won'&&can('allLeads')?`<label class="f" style="margin-top:8px"><input type="checkbox" id="deliv" ${l.delivered?'checked':''}> Programme delivered (unlocks the last incentive stage)</label>`:''}</div>`}
  <div class="row2"><div class="panel"><div class="bar2" style="margin:0 0 8px"><h3>Follow-ups</h3>${school||!active?'':'<button class="hot sm" data-add="fu">+ Follow-up</button>'}</div>${fuList(fu)}</div>
@@ -779,7 +799,7 @@ function deleteLead(id){
  if(leadHasHistory(id)){sync('This lead has linked CRM history and cannot be deleted.');return}
  if(!window.confirm(`Permanently delete the unlinked lead "${lead.school}"?`))return;
  S.leads=S.leads.filter(item=>item.id!==id);log(`Deleted unlinked lead ${lead.school}`);
- if(open===id)open=null;render();
+ if(open===id)go(view);else render();
 }
 function deleteProduct(id){
  const product=S.products.find(item=>item.id===id);if(!product)return;
@@ -844,7 +864,9 @@ document.addEventListener('input',e=>{const t=e.target;if(!t.matches?.('input[da
 $('frm').addEventListener('keydown',e=>{const t=e.target;if(e.key!=='Enter'||!t.matches?.('#qb input[data-digits]'))return;e.preventDefault();
  const fields=[...document.querySelectorAll('#qb input.qn')],next=fields[fields.indexOf(t)+1];if(next)next.focus();else t.blur()});
 document.addEventListener('click',async e=>{
- const a=e.target.closest('a[data-open],a[data-back]');if(a){e.preventDefault();open=a.dataset.open||null;window.crmUI.closeMenus();render();scrollTo(0,0);return}
+ const a=e.target.closest('a[data-open],a[data-back],a[data-v]');if(a){
+  if(e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return; // let the browser open a new tab or window
+  e.preventDefault();if(a.dataset.v)go(a.dataset.v);else go(view,a.dataset.open||null);return}
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.logout){try{const r=await fetch('/api/login',{method:'DELETE'});if(!r.ok){sync('Could not log out. Please try again.');return}location.reload()}catch(error){sync(error instanceof Error?`Could not log out: ${error.message}`:'Could not log out. Please try again.')}return}
  if(b.id==='credentialClose')return $('credentialDlg').close();
@@ -872,7 +894,7 @@ document.addEventListener('click',async e=>{
  if(d.deleteUser){deleteUser(d.deleteUser);return}
  if(b.id==='qadd'){const last=qDraft.rows.at(-1)||{},grade=last.grade?Math.min(12,+last.grade+1):6;qDraft.rows.push({...(last.pkg?{pkg:last.pkg}:{}),p:last.pkg?'':last.p||S.products.find(product=>product.active)?.id||'',group:last.group||(last.pkg?'':(S.subjectGroups||[])[0]?.id||''),grade:String(grade),n:0});return qb()}
  if(d.qd!=null){qDraft.rows.splice(+d.qd,1);return qb()}
- if(d.v){view=d.v;open=null;q='';window.crmUI.closeMenus();render();scrollTo(0,0);return}
+ if(d.v){go(d.v);return}
  if(d.add){if(d.add==='partner'&&!isSuperAdmin()){sync('Only the Super Admin can add Channel partners and Distributors.');return}if(d.add==='tier'){S.tiers.push({min:(S.tiers.at(-1)?.min||0)+500,pct:(S.tiers.at(-1)?.pct||0)+2});log('Added a strength discount slab');return render()}return openForm(d.add)}
  if(d.done)return openForm('done',d.done);
  if(d.pay)return openForm('pay',d.pay);
