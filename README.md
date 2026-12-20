@@ -18,7 +18,9 @@ Follow the [GitHub and Cloudflare deployment guide](./DEPLOYMENT_GUIDE.md) step 
 - wrangler.toml ............ Cloudflare Pages and D1 configuration
 - .dev.vars.example ........ rename to .dev.vars for local testing
 
-Reports include date-range sales, team, and lead-source analytics with Excel workbook export and print-to-PDF. Lead records include one-tap call, WhatsApp, and SMS links.
+Leads open in a Table view (sortable, optionally grouped) or a Kanban view grouped by stage, sales staff & admin, state, district, city, programme, grade, source and more; drag cards between stage or staff columns to move or reassign them. Leads and Reports share multi-select filters (stage, staff, state, district, city, programme, grade, source, lead type, added by, team type), date presets including the April–March financial year, and active/inactive status.
+
+Reports has ten views — Overview, Pipeline by stage, Sales team, State & district, Programmes & grades, Sources & trends, Follow-ups, Collections, a custom Matrix (any rows × columns × measure) and the Lead list. "Excel (all reports)" downloads a formatted workbook with one sheet per table and the active filters on every sheet; "PDF" prints the current report or all reports in landscape. A lead's programmes and grades come from its current quotation, or from the optional "programmes and grades of interest" on the lead form before it is quoted (logic in `src/lead-report.mjs`, Excel writer in `src/xlsx.mjs`). Lead records include one-tap call, WhatsApp, and SMS links.
 Desktop navigation uses a left dock; on mobile it opens from the three-line button. Profile, due follow-ups, eligible incentives/commissions, and logout are grouped in the top-right menu.
 
 Commands: npm ci · npm run db:local · npm run build · npm run dev:api · npm run dev

@@ -3,6 +3,8 @@ import { leadContactMessage, normalizeLeadPhone } from './lead-contact.mjs';
 import { LEAD_CSV_TEMPLATE, prepareLeadImport } from './lead-import.mjs';
 import { calculateQuote, isProgramService, packageServiceText, programServiceCharges, snapshotBundleQuote } from './quotation-pricing.mjs';
 import { calculateIncentiveTranches, normalizedReleaseShares } from './incentives.mjs';
+import { DATE_PRESETS, DIMENSIONS, FILTER_DIMENSIONS, GRADES, MEASURES, currentQuote, datePresetRange, describeFilters, emptyFilters, filterLeads, filterOptions, groupLeads, inDateRange, leadGrades, leadPrograms, measureValue, pivotLeads, quotedStudents, summarize } from './lead-report.mjs';
+import { xlsxBytes } from './xlsx.mjs';
 {
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -10,7 +12,6 @@ const pad=n=>String(n).padStart(2,'0');
 const ds=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const day=o=>{const d=new Date();d.setDate(d.getDate()+o);return ds(d)};
 const today=day(0);
-let reportFrom=day(-29),reportTo=today;
 const inr=n=>'₹'+Math.round(Number(n)||0).toLocaleString('en-IN');
 const nowTs=()=>{const d=new Date();return ds(d)+' '+pad(d.getHours())+':'+pad(d.getMinutes())};
 const STAGES=['New','Contacted','Meeting','Demo','Proposal','Negotiation','Won','Lost'];
@@ -237,16 +238,96 @@ V.dash=()=>{const u=me(),ls=myLeads().filter(l=>u.role==='School'||isLeadActive(
  <div class="panel"><h3>Leads by stage</h3>${bars(STAGES.map(s=>[s,ls.filter(l=>l.stage===s).length]))}</div></div>`};
 const fuList=l=>l.length?`<table class="stack"><tbody>${l.sort((a,b)=>a.due.localeCompare(b.due)).map(f=>`<tr><td><span class="tag ${f.done?'g':f.due<today?'r':f.due===today?'y':''}">${f.done?'Done':f.due<today?'Overdue':f.due===today?'Today':f.due}</span></td><td><b>${esc(f.type)}</b> · <a href="${esc(pagePath('leads',f.lead))}" data-open="${esc(f.lead)}">${esc(L(f.lead)?.school)}</a><br>${esc(f.note)}${f.out?`<br><span class="sub">Outcome: ${esc(f.out)}</span>`:''}</td><td class="sub">${esc(uName(f.by))}</td><td>${f.done||me().role==='School'?'':`<button class="ghost sm" data-done="${f.id}">Mark done</button>`}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Nothing here</p>';
 
-V.leads=()=>{let ls=myLeads();const st=$('fst')?.value||'',type=$('ftype')?.value||'',active=$('factive')?.value||'active';if(active==='active')ls=ls.filter(isLeadActive);if(active==='inactive')ls=ls.filter(l=>!isLeadActive(l));if(st)ls=ls.filter(l=>l.stage===st);if(type)ls=ls.filter(l=>leadType(l)===type);if(q)ls=ls.filter(l=>(l.school+l.person+leadLocation(l)+l.phone+leadType(l)+(l.renewalPeriod||'')).toLowerCase().includes(q.toLowerCase()));
- return `<div class="bar2"><h2>School leads</h2><div class="f"><input id="q" placeholder="Search school, person, area or location" value="${esc(q)}" aria-label="Search"><select id="factive" aria-label="Lead status"><option value="active"${active==='active'?' selected':''}>Active leads</option><option value="inactive"${active==='inactive'?' selected':''}>Inactive leads</option><option value="all"${active==='all'?' selected':''}>All leads</option></select><select id="ftype" aria-label="Lead type"><option value="">All types</option><option value="New"${type==='New'?' selected':''}>New</option><option value="Existing"${type==='Existing'?' selected':''}>Existing</option></select><select id="fst" aria-label="Stage"><option value="">All stages</option>${STAGES.map(s=>`<option${s===st?' selected':''}>${s}</option>`).join('')}</select>${can('addLeads')?'<button type="button" class="ghost" id="leadTemplate">CSV template</button><label class="lead-upload">Upload CSV<input id="leadCsv" type="file" accept=".csv,text/csv" aria-label="Upload leads CSV"></label><button class="hot" data-add="lead">+ Add lead</button>':''}</div></div><p class="sub">Upload up to 500 leads per CSV. Type, School, and Student Strength are required. Existing schools do not need a prior CRM record; include a Renewal Cycle. Replace the template sample row with real lead data; the marked sample is skipped. Leads with follow-ups, quotes, invoices, payments, renewal links, incentives, or school logins cannot be deleted; deactivate them instead. Inactive leads stay available in reports and the Inactive leads filter.</p>
- <div class="scroll"><table class="stack"><thead><tr><th>School</th><th>Type / cycle</th><th>Decision maker</th><th class="n">Strength</th><th>Source</th><th>Assigned to</th><th>Stage</th><th>Active</th><th>Actions</th></tr></thead><tbody>
- ${ls.map(l=>`<tr><td><a href="${esc(pagePath('leads',l.id))}" data-open="${esc(l.id)}"><b>${esc(l.school)}</b></a><br><span class="sub">${esc(leadLocation(l))}</span></td><td><span class="tag ${leadType(l)==='Existing'?'y':''}">${leadType(l)}</span>${l.renewalPeriod?`<br><span class="sub">${esc(l.renewalPeriod)}</span>`:''}</td><td>${esc(l.person)} (${esc(l.prole)})<br><span class="sub">${esc(l.phone)}</span>${contactActions(l)}</td><td class="n">${(+l.strength).toLocaleString('en-IN')}</td><td>${esc(l.source)}<br><span class="sub">added by ${esc(uName(l.by))}</span></td><td>${can('assign')?`<select data-as="${l.id}" aria-label="Assign">${userOpts(l.to)}</select>`:esc(uName(l.to))}</td><td>${stageTag(l.stage)}</td><td>${canManageLead(l)?`<input type="checkbox" data-la="${esc(l.id)}" ${isLeadActive(l)?'checked':''} aria-label="${isLeadActive(l)?'Deactivate':'Activate'} ${esc(l.school)}">`:isLeadActive(l)?'Active':'Inactive'}</td><td>${canManageLead(l)?`<div class="contact-actions"><button class="ghost sm" data-edit-lead="${esc(l.id)}">Edit</button><button class="ghost sm" data-delete-lead="${esc(l.id)}">Delete</button></div>`:'—'}</td></tr>`).join('')||'<tr><td colspan="9" class="empty">No leads</td></tr>'}</tbody></table></div>`};
+/* ---- shared lead filters (Leads views and Reports) ---- */
+const readPref=(name,fallback)=>{try{return {...fallback,...JSON.parse(localStorage.getItem('spectropy.'+name)||'{}')}}catch{return {...fallback}}};
+const writePref=(name,value)=>{try{localStorage.setItem('spectropy.'+name,JSON.stringify(value))}catch{}};
+const LEAD_GROUPS=['stage','owner','state','district','city','program','grade','source','type','addedBy','role','month'];
+const KANBAN_LIMIT=150;
+let leadUi=readPref('leadView',{mode:'table',group:'',sort:'created',dir:'desc'});
+if(!['table','kanban'].includes(leadUi.mode))leadUi.mode='table';
+if(leadUi.group&&!LEAD_GROUPS.includes(leadUi.group))leadUi.group='';
+const FILTERS={leads:emptyFilters('all',today),rep:emptyFilters('30d',today)};
+let openMs=null;
+/* Money per lead is cached for one render: quotation totals are recalculated from the catalogue. */
+function leadCtx(){const quoted=new Map();
+ return {stages:STAGES,users:S.users,products:S.products,quotes:S.quotes,roleLabel:role=>(ROLES[role]||role||'').split(' (')[0],
+  quotedValue:lead=>{if(!quoted.has(lead.id)){const quote=currentQuote(lead.id,S.quotes);let total=0;try{total=quote?calcQ(quote).total:0}catch{total=0}quoted.set(lead.id,total)}return quoted.get(lead.id)},
+  wonValue:lead=>lead.stage==='Won'?contract(lead.id):0,collected:lead=>collected(lead.id)}}
+const programNames=lead=>leadPrograms(lead,S.quotes).map(id=>S.products.find(p=>p.id===id)?.name||'Removed programme');
+/* "6, 7, 8, 9, 10" → "Grades 6–10"; gaps stay listed. */
+function gradeText(grades){if(!grades.length)return '';const parts=[];let start=null,prev=null;
+ const flush=()=>{if(start!=null)parts.push(start===prev?String(start):`${start}–${prev}`)};
+ for(const g of grades){const n=Number(g);if(Number.isInteger(n)&&prev!=null&&n===prev+1){prev=n;continue}flush();if(Number.isInteger(n)){start=n;prev=n}else{parts.push(g);start=null;prev=null}}
+ flush();return `Grade${grades.length>1?'s':''} ${parts.join(', ')}`}
+const nextFollowUp=id=>S.fu.filter(f=>f.lead===id&&!f.done).sort((a,b)=>a.due.localeCompare(b.due))[0];
+const lastOutcome=id=>S.fu.filter(f=>f.lead===id&&f.done).sort((a,b)=>String(b.doneOn||'').localeCompare(String(a.doneOn||'')))[0];
+const canChangeStage=l=>me().role!=='School'&&isLeadActive(l)&&(can('addLeads')||l.by===me().id||l.to===me().id);
+const activeFilterCount=f=>FILTER_DIMENSIONS.reduce((n,d)=>n+f[d].length,0)+(f.preset!=='all'?1:0)+(f.status!=='active'?1:0)+(String(f.q||'').trim()?1:0);
+
+function multiSelect(scope,dim,options,chosen){
+ const id=`${scope}-${dim}`,label=DIMENSIONS[dim].label;
+ const summary=!chosen.length?'All':chosen.length===1?(options.find(o=>o.key===chosen[0])?.label||'1 selected'):`${chosen.length} selected`;
+ return `<details class="ms${chosen.length?' on':''}" data-ms="${id}"${openMs===id?' open':''}><summary><span>${esc(label)}</span><b>${esc(summary)}</b></summary><div class="ms-list" role="group" aria-label="${esc(label)}">${options.length?options.map(o=>`<label><input type="checkbox" data-mf="${scope}|${dim}" value="${esc(o.key)}"${chosen.includes(o.key)?' checked':''}><span>${esc(o.label)}</span><em>${o.count}</em></label>`).join(''):'<p class="sub">No values yet</p>'}${chosen.length?`<button type="button" class="ghost sm" data-mclear="${scope}|${dim}">Clear ${esc(label)}</button>`:''}</div></details>`}
+function filterPanel(scope,base,{search=false}={}){
+ const f=FILTERS[scope],ctx=leadCtx(),count=activeFilterCount(scope==='leads'?{...f,q}:f);
+ return `<div class="panel filter-panel"><div class="filter-row">${search?`<label class="grow">Search<input id="q" placeholder="School, person, phone, area or location" value="${esc(q)}"></label>`:''}<label>Created<select data-fp="${scope}" aria-label="Created date range">${DATE_PRESETS.map(([k,l])=>`<option value="${k}"${f.preset===k?' selected':''}>${esc(l)}</option>`).join('')}</select></label><label>From<input type="date" data-fd="${scope}|from" value="${esc(f.from)}"></label><label>To<input type="date" data-fd="${scope}|to" value="${esc(f.to)}"></label><label>Lead status<select data-fs="${scope}"><option value="active"${f.status==='active'?' selected':''}>Active leads</option><option value="inactive"${f.status==='inactive'?' selected':''}>Inactive leads</option><option value="all"${f.status==='all'?' selected':''}>All leads</option></select></label></div>
+ <div class="filter-row ms-row">${FILTER_DIMENSIONS.map(d=>multiSelect(scope,d,filterOptions(base,d,ctx),f[d])).join('')}${count?`<button type="button" class="ghost sm" data-fclear="${scope}">Clear all filters (${count})</button>`:''}</div></div>`}
+const filterChips=(f,base)=>`<p class="filter-chips">${describeFilters(f,leadCtx(),base).map(([k,v])=>`<span><b>${esc(k)}:</b> ${esc(v)}</span>`).join('')}</p>`;
+
+/* ---- leads: table and Kanban views ---- */
+const LEAD_SORTS={school:l=>String(l.school||'').toLowerCase(),strength:l=>+l.strength||0,stage:l=>STAGES.indexOf(l.stage),created:l=>l.created||'',value:(l,ctx)=>l.stage==='Won'?contract(l.id):ctx.quotedValue(l),owner:l=>uName(l.to).toLowerCase()};
+function sortLeads(ls,ctx){const key=LEAD_SORTS[leadUi.sort]||LEAD_SORTS.created,dir=leadUi.dir==='asc'?1:-1;
+ return [...ls].sort((a,b)=>{const x=key(a,ctx),y=key(b,ctx);return (x<y?-1:x>y?1:0)*dir})}
+const sortButton=(k,label)=>`<button type="button" class="th-sort" data-lsort="${k}" aria-label="Sort by ${label}${leadUi.sort===k?(leadUi.dir==='asc'?', ascending':', descending'):''}">${label}${leadUi.sort===k?(leadUi.dir==='asc'?' ▲':' ▼'):''}</button>`;
+const sortHead=(k,label,n)=>`<th${n?' class="n"':''} aria-sort="${leadUi.sort===k?(leadUi.dir==='asc'?'ascending':'descending'):'none'}"><button type="button" class="th-sort" data-lsort="${k}">${label}${leadUi.sort===k?(leadUi.dir==='asc'?' ▲':' ▼'):''}</button></th>`;
+function programCell(l){const names=programNames(l),grades=leadGrades(l,S.quotes),quoted=!!currentQuote(l.id,S.quotes)?.rows?.length;
+ if(!names.length&&!grades.length)return '<span class="sub">—</span>';
+ return `${names.length?esc(names.join(', ')):''}${grades.length?`<br><span class="sub">${esc(gradeText(grades))}</span>`:''}${names.length||grades.length?`<br><span class="sub">${quoted?'from quotation':'of interest'}</span>`:''}`}
+function leadRow(l,ctx){const value=l.stage==='Won'?contract(l.id):ctx.quotedValue(l);
+ return `<tr><td data-l="School"><a href="${esc(pagePath('leads',l.id))}" data-open="${esc(l.id)}"><b>${esc(l.school)}</b></a><br><span class="sub">${esc(leadLocation(l))}</span></td><td data-l="Type"><span class="tag ${leadType(l)==='Existing'?'y':''}">${leadType(l)}</span>${l.renewalPeriod?`<br><span class="sub">${esc(l.renewalPeriod)}</span>`:''}</td><td data-l="Contact">${esc(l.person)} (${esc(l.prole)})<br><span class="sub">${esc(l.phone)}</span>${contactActions(l)}</td><td class="n" data-l="Students">${(+l.strength||0).toLocaleString('en-IN')}</td><td data-l="Programmes">${programCell(l)}</td><td data-l="Source">${esc(l.source)}<br><span class="sub">added by ${esc(uName(l.by))} · ${esc(l.created||'')}</span></td><td data-l="Assigned to">${can('assign')?`<select data-as="${l.id}" aria-label="Assign ${esc(l.school)}">${userOpts(l.to)}</select>`:esc(uName(l.to))}</td><td data-l="Stage / value">${stageTag(l.stage)}${value?`<br><b class="lead-value">${inr(value)}</b><span class="sub"> ${l.stage==='Won'?'won':'quoted'}</span>`:''}</td><td data-l="Active">${canManageLead(l)?`<input type="checkbox" data-la="${esc(l.id)}" ${isLeadActive(l)?'checked':''} aria-label="${isLeadActive(l)?'Deactivate':'Activate'} ${esc(l.school)}">`:isLeadActive(l)?'Active':'Inactive'}</td><td data-l="Actions">${canManageLead(l)?`<div class="contact-actions"><button class="ghost sm" data-edit-lead="${esc(l.id)}">Edit</button><button class="ghost sm" data-delete-lead="${esc(l.id)}">Delete</button></div>`:'—'}</td></tr>`}
+const groupLine=(leads,ctx)=>{const s=summarize(leads,ctx);return `${s.count} lead${s.count===1?'':'s'} · ${s.students.toLocaleString('en-IN')} students · ${inr(s.pipeline)} open pipeline${s.won?` · ${s.won} won (${inr(s.wonValue)})`:''}`};
+function leadTable(ls,ctx,group){
+ const head=`<thead><tr>${sortHead('school','School')}<th>Type / cycle</th><th>Decision maker</th>${sortHead('strength','Students',1)}<th>Programmes / grades</th><th>Source</th>${sortHead('owner','Assigned to')}<th class="th-pair">${sortButton('stage','Stage')} / ${sortButton('value','Value')}</th><th>Active</th><th>Actions</th></tr></thead>`;
+ const sorted=sortLeads(ls,ctx);
+ const body=!sorted.length?'<tbody><tr><td colspan="10" class="empty">No leads match these filters</td></tr></tbody>':group
+  ?groupLeads(sorted,group,ctx).map(g=>`<tbody><tr class="group-row"><th colspan="10">${esc(g.label)} <span class="sub">${esc(groupLine(g.leads,ctx))}</span></th></tr>${g.leads.map(l=>leadRow(l,ctx)).join('')}</tbody>`).join('')
+  :`<tbody>${sorted.map(l=>leadRow(l,ctx)).join('')}</tbody>`;
+ return `<div class="scroll"><table class="stack lead-table">${head}${body}</table></div>`}
+function kanbanCard(l,ctx,group){
+ const movable=group==='stage'?canChangeStage(l):group==='owner'?can('assign')&&isLeadActive(l):false;
+ const fu=nextFollowUp(l.id),names=programNames(l),grades=leadGrades(l,S.quotes),value=l.stage==='Won'?contract(l.id):ctx.quotedValue(l);
+ const move=!movable?'':group==='stage'?`<select class="kmove" data-kmove="stage|${esc(l.id)}" aria-label="Move ${esc(l.school)} to stage">${STAGES.map(s=>`<option${s===l.stage?' selected':''}>${s}</option>`).join('')}</select>`:`<select class="kmove" data-kmove="owner|${esc(l.id)}" aria-label="Assign ${esc(l.school)}">${userOpts(l.to)}</select>`;
+ return `<article class="kcard${isLeadActive(l)?'':' inactive'}"${movable?` draggable="true" data-kcard="${esc(l.id)}"`:''}><a class="kschool" draggable="false" href="${esc(pagePath('leads',l.id))}" data-open="${esc(l.id)}">${esc(l.school)}</a><span class="sub">${esc([l.district||l.city,l.state].filter(Boolean).join(', ')||'Location not set')}</span><div class="kmeta">${group!=='stage'?stageTag(l.stage):''}${leadType(l)==='Existing'?'<span class="tag y">Renewal</span>':''}${isLeadActive(l)?'':'<span class="tag">Inactive</span>'}</div>${names.length||grades.length?`<span class="kprog">${esc([names.join(', '),gradeText(grades)].filter(Boolean).join(' · '))}</span>`:''}<div class="kfoot"><span>${(+l.strength||0).toLocaleString('en-IN')} students</span><b>${value?inr(value):''}</b></div><div class="kfoot sub"><span>${esc(group==='owner'?(l.source||''):uName(l.to))}</span>${fu?`<span class="tag ${fu.due<today?'r':fu.due===today?'y':''}">${fu.due<today?'Overdue':fu.due===today?'Due today':'Next '+esc(fu.due)}</span>`:''}</div>${move}</article>`}
+function leadKanban(ls,ctx,group){
+ const dragStage=group==='stage',dragOwner=group==='owner'&&can('assign');
+ const ensure=dragStage?STAGES:dragOwner?S.users.filter(u=>u.active&&u.role!=='School').map(u=>u.id):[];
+ const groups=groupLeads(sortLeads(ls,ctx),group,ctx,{ensure});
+ const hint=dragStage?'Drag a card to another column (or use its menu) to change the stage.':dragOwner?'Drag a card to another column (or use its menu) to reassign the lead.':group==='program'||group==='grade'?'A lead quoted for several programmes or grades appears in each of those columns.':'';
+ return `${hint?`<p class="sub">${hint}</p>`:''}<div class="kanban">${groups.map(g=>{const s=summarize(g.leads,ctx),money=g.key==='Won'&&dragStage?s.wonValue:s.quoted;
+  return `<section class="kcol"${dragStage||dragOwner?` data-kdrop="${group}|${esc(g.key)}"`:''} aria-label="${esc(g.label)}, ${g.leads.length} leads"><div class="khead${dragStage?` kst-${stageColors[g.key]||'none'}`:''}"><div><b>${esc(g.label)}</b><span class="kcount">${g.leads.length}</span></div><span class="sub">${inr(money)} · ${s.students.toLocaleString('en-IN')} students</span></div><div class="kcards">${g.leads.slice(0,KANBAN_LIMIT).map(l=>kanbanCard(l,ctx,group)).join('')||'<p class="kempty">No leads</p>'}${g.leads.length>KANBAN_LIMIT?`<p class="sub">+${g.leads.length-KANBAN_LIMIT} more. Narrow the filters or use the Table view.</p>`:''}</div></section>`}).join('')}</div>`}
+const filteredLeads=ctx=>filterLeads(myLeads(),{...FILTERS.leads,q},ctx);
+V.leads=()=>{const ctx=leadCtx(),base=myLeads(),ls=filteredLeads(ctx),mode=leadUi.mode,group=leadUi.group||(mode==='kanban'?'stage':'');
+ const groupOpts=`${mode==='table'?`<option value=""${group?'':' selected'}>No grouping</option>`:''}${LEAD_GROUPS.map(d=>`<option value="${d}"${d===group?' selected':''}>${esc(DIMENSIONS[d].label)}</option>`).join('')}`;
+ return `<div class="bar2"><div><h2>School leads</h2><p class="sub">Showing ${ls.length} of ${base.length} · ${esc(groupLine(ls,ctx))}</p></div><div class="f"><button type="button" class="ghost" data-lexport="xlsx">Export Excel</button>${can('addLeads')?'<button type="button" class="ghost" id="leadTemplate">CSV template</button><label class="lead-upload">Upload CSV<input id="leadCsv" type="file" accept=".csv,text/csv" aria-label="Upload leads CSV"></label><button class="hot" data-add="lead">+ Add lead</button>':''}</div></div>
+ <div class="view-bar"><div class="seg" role="group" aria-label="Lead view"><button type="button" data-lview="table" aria-pressed="${mode==='table'}">Table</button><button type="button" data-lview="kanban" aria-pressed="${mode==='kanban'}">Kanban</button></div><label>Group by<select id="lgroup">${groupOpts}</select></label>${mode==='kanban'?`<label>Order cards by<select id="lsort">${[['created','Newest first'],['value','Highest value'],['strength','Most students'],['school','School name']].map(([k,l])=>`<option value="${k}"${leadUi.sort===k?' selected':''}>${l}</option>`).join('')}</select></label>`:''}</div>
+ ${filterPanel('leads',base,{search:true})}
+ ${mode==='kanban'?leadKanban(ls,ctx,group):leadTable(ls,ctx,group)}
+ ${can('addLeads')?'<details class="sub csv-help"><summary>CSV upload and deletion rules</summary><p>Upload up to 500 leads per CSV. Type, School, and Student Strength are required. Existing schools do not need a prior CRM record; include a Renewal Cycle. Replace the template sample row with real lead data; the marked sample is skipped. Leads with follow-ups, quotes, invoices, payments, renewal links, incentives, or school logins cannot be deleted; deactivate them instead. Inactive leads stay available in reports and the Inactive leads filter.</p></details>':''}`};
+/* Move a lead between Kanban columns: a stage change or a reassignment. */
+function moveLead(id,dim,value){const l=L(id);if(!l)return;
+ if(dim==='stage'){if(!canChangeStage(l)||!STAGES.includes(value)||l.stage===value)return render();
+  if(value==='Won'&&!accepted(l.id)){sync('Accept a quotation before marking this lead Won.');return render()}
+  l.stage=value;log(`Moved ${l.school} to ${value}`);if(value==='Won')makeInvoices(l.id);return render()}
+ if(dim==='owner'){if(!can('assign')||l.to===value||!S.users.some(u=>u.id===value&&u.active&&u.role!=='School'))return render();
+  l.to=value;log(`Assigned ${l.school} to ${uName(value)}`);render()}}
+function exportLeadsXlsx(){const ctx=leadCtx(),ls=sortLeads(filteredLeads(ctx),ctx),f={...FILTERS.leads,q};
+ downloadXlsx([sheetFromModel(leadListModel(ls,ctx),'Leads',describeFilters(f,ctx,myLeads()))],`spectropy-leads-${today}.xlsx`)}
 const userOpts=sel=>S.users.filter(u=>u.active&&u.role!=='School').map(u=>`<option value="${u.id}"${u.id===sel?' selected':''}>${esc(u.name)} · ${esc((ROLES[u.role]||u.role).split(' (')[0])}</option>`).join('');
 
 function leadPage(l){if(!l){open=null;return V[view]()}
  const qs=S.quotes.filter(x=>x.lead===l.id),fu=S.fu.filter(f=>f.lead===l.id),inv=S.inv.filter(i=>i.lead===l.id),school=me().role==='School',active=isLeadActive(l);
  return `<p><a href="${pagePath(view)}" data-back>← Back to ${school?'overview':'leads'}</a></p>
- <div class="bar2"><div><h2>${esc(l.school)}</h2><p class="sub">${leadLocation(l)?`${esc(leadLocation(l))} · `:''}${(+l.strength).toLocaleString('en-IN')} students · ${esc(l.person)} (${esc(l.prole)}) · ${esc(l.phone)} · assigned to ${esc(uName(l.to))}</p><p class="sub">${leadType(l)==='Existing'?`Existing renewal · ${esc(l.renewalPeriod||'cycle not set')}${l.renewalOf&&L(l.renewalOf)?` · linked to ${esc(L(l.renewalOf).school)}`:''}`:'New lead'}</p>${contactActions(l)}</div><div>${stageTag(l.stage)}<p class="sub">${isLeadActive(l)?'Active':'Inactive'}</p>${!school&&canManageLead(l)?`<div class="contact-actions"><button class="ghost sm" data-edit-lead="${esc(l.id)}">Edit</button><button class="ghost sm" data-delete-lead="${esc(l.id)}">Delete</button></div>`:''}</div></div>
+ <div class="bar2"><div><h2>${esc(l.school)}</h2><p class="sub">${leadLocation(l)?`${esc(leadLocation(l))} · `:''}${(+l.strength).toLocaleString('en-IN')} students · ${esc(l.person)} (${esc(l.prole)}) · ${esc(l.phone)} · assigned to ${esc(uName(l.to))}</p><p class="sub">${leadType(l)==='Existing'?`Existing renewal · ${esc(l.renewalPeriod||'cycle not set')}${l.renewalOf&&L(l.renewalOf)?` · linked to ${esc(L(l.renewalOf).school)}`:''}`:'New lead'}</p>${programNames(l).length||leadGrades(l,S.quotes).length?`<p class="sub">${esc([programNames(l).join(', '),gradeText(leadGrades(l,S.quotes))].filter(Boolean).join(' · '))} · ${currentQuote(l.id,S.quotes)?.rows?.length?'from quotation':'of interest'}</p>`:''}${contactActions(l)}</div><div>${stageTag(l.stage)}<p class="sub">${isLeadActive(l)?'Active':'Inactive'}</p>${!school&&canManageLead(l)?`<div class="contact-actions"><button class="ghost sm" data-edit-lead="${esc(l.id)}">Edit</button><button class="ghost sm" data-delete-lead="${esc(l.id)}">Delete</button></div>`:''}</div></div>
  ${school?'':`<div class="panel"><h3>Stage</h3>${active?`<div class="stages">${STAGES.map(s=>`<button class="${s===l.stage?'hot':'ghost'}" data-stage="${s}">${s}</button>`).join('')}</div>`:'<p class="sub">This lead is inactive. Reactivate it to resume pipeline activity.</p>'}${canManageLead(l)?`<label class="f" style="margin-top:8px"><input type="checkbox" data-la="${esc(l.id)}" ${active?'checked':''}> Active lead</label>`:''}${active&&l.stage==='Won'&&can('allLeads')?`<label class="f" style="margin-top:8px"><input type="checkbox" id="deliv" ${l.delivered?'checked':''}> Programme delivered (unlocks the last incentive stage)</label>`:''}</div>`}
  <div class="row2"><div class="panel"><div class="bar2" style="margin:0 0 8px"><h3>Follow-ups</h3>${school||!active?'':'<button class="hot sm" data-add="fu">+ Follow-up</button>'}</div>${fuList(fu)}</div>
  <div class="panel"><div class="bar2" style="margin:0 0 8px"><h3>Quotations</h3>${can('quotes')&&!school&&active?'<button class="hot sm" data-add="quote">+ New quotation</button>':''}</div>${qTable(qs)}</div></div>
@@ -318,91 +399,158 @@ V.earn=()=>{
  <div class="panel"><h3>Release rules</h3><p class="sub">Total incentive = accepted quotation value × the attributed user's rate. Stage weights are normalized proportionally so the scheduled tranches total 100% of that incentive.</p>${totalWeight&&Math.abs(totalWeight-100)>.01?`<p class="sub">Configured weights total ${pct(totalWeight)}; effective payout shares below are normalized.</p>`:''}${S.rel.map((rule,index)=>`<div class="bar"><span>${esc(rule.name)}</span><i style="width:${effectiveShares[index]}%"></i><em>${pct(effectiveShares[index])}</em></div>`).join('')}</div>`;
 };
 
-function reportData(){
- const leads=S.leads.filter(l=>(!reportFrom||l.created>=reportFrom)&&(!reportTo||l.created<=reportTo));
- const ids=new Set(leads.map(l=>l.id)),newLeads=leads.filter(l=>leadType(l)==='New'),existingLeads=leads.filter(l=>leadType(l)==='Existing'),inactiveLeads=leads.filter(l=>!isLeadActive(l)),won=leads.filter(l=>l.stage==='Won');
- const wonNew=newLeads.filter(l=>l.stage==='Won'),wonExisting=existingLeads.filter(l=>l.stage==='Won');
- const openLeads=leads.filter(l=>isLeadActive(l)&&!['Won','Lost'].includes(l.stage));
- const followups=S.fu.filter(f=>f.done&&f.doneOn&&(!reportFrom||f.doneOn>=reportFrom)&&(!reportTo||f.doneOn<=reportTo)&&ids.has(f.lead));
- const overdue=S.fu.filter(f=>!f.done&&f.due<today&&ids.has(f.lead));
- const value=won.reduce((n,l)=>n+contract(l.id),0),collectedTotal=won.reduce((n,l)=>n+collected(l.id),0);
- const team=S.users.filter(u=>u.active&&u.role!=='School').map(u=>{
-  const owned=leads.filter(l=>l.to===u.id),wins=owned.filter(l=>l.stage==='Won');
-  const staffLeads=leads.filter(lead=>lead.to===u.id||lead.by===u.id).map(lead=>({
-   school:lead.school,type:leadType(lead),stage:lead.stage,source:lead.source||'Unspecified',
-   assigned:lead.to===u.id,added:lead.by===u.id,active:isLeadActive(lead),
-   strength:+lead.strength||0,created:lead.created,quotes:S.quotes.filter(quote=>quote.lead===lead.id).length,
-   followups:S.fu.filter(item=>item.lead===lead.id&&item.done&&item.doneOn&&
-    (!reportFrom||item.doneOn>=reportFrom)&&(!reportTo||item.doneOn<=reportTo)).length,
-   value:lead.stage==='Won'?contract(lead.id):0,collected:collected(lead.id)
-  }));
-  return {id:u.id,name:u.name,role:ROLES[u.role],owned:owned.length,added:leads.filter(l=>l.by===u.id).length,
-   completed:followups.filter(f=>f.by===u.id).length,overdue:overdue.filter(f=>L(f.lead)?.to===u.id).length,
-   won:wins.length,rate:owned.length?wins.length/owned.length:0,value:wins.reduce((n,l)=>n+contract(l.id),0),
-   collected:wins.reduce((n,l)=>n+collected(l.id),0),leads:staffLeads};
- });
- const sourceMap=Object.create(null);leads.forEach(l=>{const key=l.source||'Unspecified';if(!sourceMap[key])sourceMap[key]={source:key,total:0,won:0,value:0};sourceMap[key].total++;if(l.stage==='Won'){sourceMap[key].won++;sourceMap[key].value+=contract(l.id)}});
- const sources=Object.values(sourceMap).sort((a,b)=>b.total-a.total);
- const stages=STAGES.map(stage=>{const group=leads.filter(l=>l.stage===stage);return {stage,count:group.length,strength:group.reduce((n,l)=>n+(+l.strength||0),0)}});
- return {leads,newLeads,existingLeads,inactiveLeads,won,wonNew,wonExisting,openLeads,followups,overdue,team,sources,stages,value,collectedTotal,
-  winRate:leads.length?won.length/leads.length:0,range:`${reportFrom||'All dates'} to ${reportTo||'Present'}`};
-}
+/* ---- reports: one table model renders on screen, in the PDF print and as an Excel sheet ----
+   model = { title, sheet?, note?, columns: [[label, format]], rows: [[cell]], total?: [cell] }
+   format: text | int | inr | pct · cell: a value, or { v, html } to show richer HTML on screen. */
+const REPORTS=[['overview','Overview'],['pipeline','Pipeline by stage'],['team','Sales team'],['geo','State & district'],['programs','Programmes & grades'],['sources','Sources & trends'],['followups','Follow-ups'],['collections','Collections'],['matrix','Matrix (custom)'],['list','Lead list']];
+const MATRIX_DIMS=['owner','stage','state','district','city','program','grade','source','type','role','addedBy','month','status'];
+let reportUi=readPref('reportView',{tab:'overview',row:'owner',col:'stage',measure:'count'}),printAll=false;
+if(!REPORTS.some(([k])=>k===reportUi.tab))reportUi.tab='overview';
+if(!MATRIX_DIMS.includes(reportUi.row))reportUi.row='owner';
+if(!MATRIX_DIMS.includes(reportUi.col))reportUi.col='stage';
+if(!MEASURES[reportUi.measure])reportUi.measure='count';
+const cellValue=c=>c&&typeof c==='object'?c.v:c;
+const fmtValue=(v,f)=>v==null||v===''?'':f==='inr'?inr(v):f==='pct'?(Number(v)*100).toFixed(1)+'%':f==='int'?Number(v).toLocaleString('en-IN'):esc(v);
+const isNum=f=>f==='int'||f==='inr'||f==='pct';
+function tableHtml(m){const cls=i=>{const [,f,o]=m.columns[i],c=[isNum(f)?'n':'',o?.print===false?'np':''].filter(Boolean).join(' ');return c?` class="${c}"`:''};
+ const cell=(c,i,tag='td')=>{const [label,f]=m.columns[i];return `<${tag}${cls(i)}${tag==='td'?` data-l="${esc(label)}"`:''}>${c&&typeof c==='object'&&c.html!=null?c.html:fmtValue(cellValue(c),f)}</${tag}>`};
+ return `<div class="panel report-block"><h3>${esc(m.title)}</h3>${m.note?`<p class="sub">${esc(m.note)}</p>`:''}<div class="scroll"><table class="stack report-table"><thead><tr>${m.columns.map(([l],i)=>`<th${cls(i)}>${esc(l)}</th>`).join('')}</tr></thead><tbody>${m.rows.length?m.rows.map(r=>`<tr>${r.map((c,i)=>cell(c,i)).join('')}</tr>`).join(''):`<tr><td colspan="${m.columns.length}" class="empty">${esc(m.empty||'No data for these filters')}</td></tr>`}</tbody>${m.total&&m.rows.length?`<tfoot><tr>${m.total.map((c,i)=>cell(c,i,'th')).join('')}</tr></tfoot>`:''}</table></div></div>`}
+function sheetFromModel(m,name,filters=[]){
+ const rows=[[{v:m.title,s:'title'}],['SPECTROPY CRM · generated '+nowTs()],...filters.map(([k,v])=>[k,v])];
+ if(m.note)rows.push([m.note]);rows.push([]);const header=rows.length;
+ rows.push(m.columns.map(([l])=>l),...m.rows.map(r=>r.map(c=>c&&typeof c==='object'&&c.f?{v:c.v,s:c.f==='text'?'default':c.f}:cellValue(c))));
+ if(m.total&&m.rows.length)rows.push(m.total.map((c,i)=>{const v=cellValue(c),f=m.columns[i][1];return {v,s:typeof v!=='number'?'bold':f==='inr'?'inrBold':f==='pct'?'pct':'intBold'}}));
+ return {name:name||m.sheet||m.title,header,rows,filterTo:header+m.rows.length,formats:m.columns.map(([,f])=>f)}}
+function downloadXlsx(sheets,filename){
+ try{const blob=new Blob([xlsxBytes(sheets)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=filename;a.style.display='none';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);sync('Excel download started.')}
+ catch(error){sync(error instanceof Error?`Could not create the Excel file: ${error.message}`:'Could not create the Excel file.')}}
+const ageDays=date=>date?Math.max(0,Math.round((new Date(today+'T00:00:00')-new Date(date+'T00:00:00'))/864e5)):0;
+const schoolLink=l=>({v:l.school,html:`<a href="${esc(pagePath('leads',l.id))}" data-open="${esc(l.id)}">${esc(l.school)}</a>`});
 
-V.rep=()=>{const d=reportData();
- const sourceTable=d.sources.map(s=>`<tr><td>${esc(s.source)}</td><td class="n">${s.total}</td><td class="n">${s.won}</td><td class="n">${(s.total?s.won/s.total*100:0).toFixed(1)}%</td><td class="n">${inr(s.value)}</td></tr>`).join('');
- const teamTable=d.team.map(x=>`<tr><td><b>${esc(x.name)}</b><br><span class="sub">${esc(x.role)}</span></td><td class="n">${x.owned}</td><td class="n">${x.added}</td><td class="n">${x.completed}</td><td class="n">${x.overdue?`<span class="tag r">${x.overdue}</span>`:0}</td><td class="n">${x.won}</td><td class="n">${(x.rate*100).toFixed(1)}%</td><td class="n">${inr(x.value)}</td><td class="n">${inr(x.collected)}</td></tr>`).join('');
- const teamDetails=d.team.map(x=>`<details class="panel staff-report-detail"><summary><b>${esc(x.name)}</b> · ${esc(x.role)} · ${x.owned} owned · ${x.won} won · ${inr(x.value)} won value</summary><div class="scroll"><table class="stack report-table"><thead><tr><th>School</th><th>Attribution</th><th>Lead status</th><th>Type</th><th>Stage</th><th>Source</th><th class="n">Students</th><th>Created</th><th class="n">Quotes</th><th class="n">Follow-ups</th><th class="n">Won value</th><th class="n">Collected</th></tr></thead><tbody>${x.leads.map(l=>`<tr><td>${esc(l.school)}</td><td>${l.assigned?'Assigned':''}${l.assigned&&l.added?' · ':''}${l.added?'Added':''}</td><td>${l.active?'Active':'Inactive'}</td><td>${esc(l.type)}</td><td>${esc(l.stage)}</td><td>${esc(l.source)}</td><td class="n">${l.strength.toLocaleString('en-IN')}</td><td>${esc(l.created)}</td><td class="n">${l.quotes}</td><td class="n">${l.followups}</td><td class="n">${inr(l.value)}</td><td class="n">${inr(l.collected)}</td></tr>`).join('')||'<tr><td colspan="12" class="empty">No associated leads in this period</td></tr>'}</tbody></table></div></details>`).join('');
- const stageBars=bars(d.stages.map(x=>[x.stage,x.count]));
- const strengthBars=bars(d.stages.map(x=>[x.stage,x.strength]),v=>v.toLocaleString('en-IN'));
- return `<div class="bar2"><div><h2>Sales analytics</h2><p class="sub">Lead cohort and team activity · ${esc(d.range)}</p></div><div class="report-actions"><button class="ghost" data-export="xlsx">Export Excel</button><button class="hot" data-export="pdf">Export PDF</button></div></div>
- <div class="panel report-filters"><label>Leads created from<input type="date" id="reportFrom" value="${esc(reportFrom)}"></label><label>Through<input type="date" id="reportTo" value="${esc(reportTo)}"></label><button class="ghost sm" data-export="reset">Last 30 days</button></div>
- <div class="kpis">${kpi(d.newLeads.length,'new opportunities')}${kpi(d.existingLeads.length,'existing renewals')}${kpi(d.openLeads.length,'active open pipeline')}${kpi(d.inactiveLeads.length,'inactive leads')}${kpi(d.wonNew.length,'new business won')}${kpi(d.wonExisting.length,'renewals won')}${kpi((d.winRate*100).toFixed(1)+'%','opportunity win rate')}${kpi(inr(d.value),'won contract value')}${kpi(inr(d.collectedTotal),'fees collected')}${kpi(d.followups.length,'follow-ups completed')}${kpi(d.overdue.length,'overdue follow-ups',d.overdue.length>0)}</div>
- <div class="row2"><div class="panel"><h3>Pipeline by stage</h3><div class="report-chart">${stageBars}</div></div><div class="panel"><h3>Student strength by stage</h3><div class="report-chart">${strengthBars}</div></div></div>
- <div class="panel"><h3>Team performance</h3><p class="sub">Lead cohort is based on creation date. Follow-up activity uses completion date.</p><div class="scroll"><table class="stack report-table"><thead><tr><th>Team member</th><th class="n">Owned</th><th class="n">Added</th><th class="n">Follow-ups done</th><th class="n">Overdue</th><th class="n">Won</th><th class="n">Win rate</th><th class="n">Won value</th><th class="n">Collected</th></tr></thead><tbody>${teamTable||'<tr><td colspan="9" class="empty">No team performance for this period</td></tr>'}</tbody></table></div></div>
- <div class="panel"><h3>Detailed report by sales staff</h3><p class="sub">Expand a team member for lead-level stage, source, quote, follow-up, contract, and collection details.</p>${teamDetails||'<p class="empty">No staff data for this period</p>'}</div>
- <div class="panel"><h3>Lead source performance</h3><div class="scroll"><table class="stack report-table"><thead><tr><th>Source</th><th class="n">Leads</th><th class="n">Won</th><th class="n">Win rate</th><th class="n">Won value</th></tr></thead><tbody>${sourceTable||'<tr><td colspan="5" class="empty">No leads in this period</td></tr>'}</tbody></table></div></div>
- <div class="panel"><h3>Pipeline detail by stage</h3><div class="scroll"><table class="stack report-table"><thead><tr><th>Stage</th><th class="n">Leads</th><th class="n">Students</th></tr></thead><tbody>${d.stages.map(x=>`<tr><td>${esc(x.stage)}</td><td class="n">${x.count}</td><td class="n">${x.strength.toLocaleString('en-IN')}</td></tr>`).join('')}</tbody></table></div></div>`};
+function leadListModel(ls,ctx){
+ return {title:'Lead list',sheet:'Leads',columns:[['School','text'],['Status','text'],['Lead type','text'],['Renewal cycle','text',{print:false}],['Area','text',{print:false}],['City','text',{print:false}],['District','text'],['State','text'],['Decision maker','text'],['Role','text',{print:false}],['Phone','text',{print:false}],['Students','int'],['Source','text'],['Programmes','text'],['Grades','text'],['Stage','text'],['Assigned to','text'],['Added by','text',{print:false}],['Created','text'],['Days open','int',{print:false}],['Quotations','int',{print:false}],['Quoted value','inr'],['Won value','inr'],['Collected','inr'],['Next follow-up','text'],['Last outcome','text',{print:false}]],
+  rows:ls.map(l=>{const fu=nextFollowUp(l.id),last=lastOutcome(l.id);return [schoolLink(l),isLeadActive(l)?'Active':'Inactive',leadType(l),l.renewalPeriod||'',l.area||'',l.city||'',l.district||'',l.state||'',l.person||'',l.prole||'',l.phone||'',+l.strength||0,l.source||'',programNames(l).join(', '),leadGrades(l,S.quotes).join(', '),l.stage,uName(l.to),uName(l.by),l.created||'',ageDays(l.created),S.quotes.filter(x=>x.lead===l.id).length,ctx.quotedValue(l),ctx.wonValue(l),ctx.collected(l),fu?`${fu.due} · ${fu.type}`:'',last?`${last.doneOn||''} · ${last.out||last.note||''}`:'']})}}
 
-function xlsxBytes(sheets){
- const xml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
- const col=n=>{let s='';for(n++;n;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s};
- const enc=new TextEncoder();
- const sheetXml=rows=>`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rows.map((row,r)=>`<row r="${r+1}">${row.map((v,c)=>{const ref=col(c)+(r+1);return typeof v==='number'&&Number.isFinite(v)?`<c r="${ref}"><v>${v}</v></c>`:`<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`}).join('')}</row>`).join('')}</sheetData></worksheet>`;
- const files=[
-  {name:'[Content_Types].xml',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`},
-  {name:'_rels/.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
-  {name:'xl/workbook.xml',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s,i)=>`<sheet name="${xml(s.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`},
-  {name:'xl/_rels/workbook.xml.rels',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}</Relationships>`},
-  ...sheets.map((s,i)=>({name:`xl/worksheets/sheet${i+1}.xml`,data:sheetXml(s.rows)}))
- ];
- const crc32=bytes=>{let crc=-1;for(const b of bytes){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^(0xedb88320&-(crc&1))}return (crc^-1)>>>0};
- const locals=[],centrals=[];let offset=0;
- for(const f of files){
-  const name=enc.encode(f.name),body=enc.encode(f.data),crc=crc32(body);
-  const local=new Uint8Array(30+name.length+body.length),lv=new DataView(local.buffer);
-  lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint16(8,0,true);lv.setUint16(10,0,true);lv.setUint16(12,0x21,true);
-  lv.setUint32(14,crc,true);lv.setUint32(18,body.length,true);lv.setUint32(22,body.length,true);lv.setUint16(26,name.length,true);
-  local.set(name,30);local.set(body,30+name.length);locals.push(local);
-  const central=new Uint8Array(46+name.length),cv=new DataView(central.buffer);
-  cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(10,0,true);cv.setUint16(12,0,true);cv.setUint16(14,0x21,true);
-  cv.setUint32(16,crc,true);cv.setUint32(20,body.length,true);cv.setUint32(24,body.length,true);cv.setUint16(28,name.length,true);cv.setUint32(42,offset,true);
-  central.set(name,46);centrals.push(central);offset+=local.length;
- }
- const centralSize=centrals.reduce((n,x)=>n+x.length,0),end=new Uint8Array(22),ev=new DataView(end.buffer);
- ev.setUint32(0,0x06054b50,true);ev.setUint16(8,files.length,true);ev.setUint16(10,files.length,true);ev.setUint32(12,centralSize,true);ev.setUint32(16,offset,true);
- const parts=[...locals,...centrals,end],result=new Uint8Array(parts.reduce((n,x)=>n+x.length,0));let at=0;
- for(const part of parts){result.set(part,at);at+=part.length}
- return result;
-}
-function exportReportXlsx(){
- const d=reportData(),summary=[['SPECTROPY CRM - Sales Analytics'],['Report period',d.range],['Generated',today],['Opportunities created',d.leads.length],['New opportunities',d.newLeads.length],['Existing renewals',d.existingLeads.length],['Inactive leads',d.inactiveLeads.length],['Active open pipeline',d.openLeads.length],['New business won',d.wonNew.length],['Renewals won',d.wonExisting.length],['Opportunity win rate',d.winRate],['Won contract value (INR)',d.value],['Fees collected (INR)',d.collectedTotal],['Follow-ups completed',d.followups.length],['Overdue follow-ups',d.overdue.length]];
- const team=[['Team member','Role','Opportunities owned','Opportunities added','Follow-ups completed','Overdue follow-ups','Won','Win rate','Won value (INR)','Collected (INR)'],...d.team.map(x=>[x.name,x.role,x.owned,x.added,x.completed,x.overdue,x.won,x.rate,x.value,x.collected])];
- const staffDetails=[['Team member','Role','School','Attribution','Lead status','Type','Stage','Source','Students','Created','Quotes','Follow-ups completed','Won value (INR)','Collected (INR)'],...d.team.flatMap(x=>x.leads.map(l=>[x.name,x.role,l.school,`${l.assigned?'Assigned':''}${l.assigned&&l.added?' / ':''}${l.added?'Added':''}`,l.active?'Active':'Inactive',l.type,l.stage,l.source,l.strength,l.created,l.quotes,l.followups,l.value,l.collected]))];
- const sources=[['Lead source','Leads','Won','Win rate','Won value (INR)'],...d.sources.map(x=>[x.source,x.total,x.won,x.total?x.won/x.total:0,x.value])];
- const leads=[['School','Lead status','Lead type','Renewal cycle','Area','City','District','State','Decision maker','Phone','Student strength','Source','Stage','Assigned to','Created','Contract value (INR)','Collected (INR)'],...d.leads.map(l=>[l.school,isLeadActive(l)?'Active':'Inactive',leadType(l),l.renewalPeriod||'',l.area||'',l.city||'',l.district||'',l.state||'',l.person,l.phone,+l.strength||0,l.source,l.stage,uName(l.to),l.created,l.stage==='Won'?contract(l.id):0,collected(l.id)])];
- const blob=new Blob([xlsxBytes([{name:'Summary',rows:summary},{name:'Team',rows:team},{name:'Staff Detail',rows:staffDetails},{name:'Sources',rows:sources},{name:'Leads',rows:leads}])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
- const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`spectropy-sales-report-${reportFrom||'all'}-${reportTo||'present'}.xlsx`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-}
+const SUMMARY_COLS=[['Leads','int'],['Open','int'],['Won','int'],['Lost','int'],['Win rate','pct'],['Students','int'],['Open pipeline','inr'],['Won value','inr'],['Collected','inr']];
+const summaryCells=s=>[s.count,s.open,s.won,s.lost,s.winRate,s.students,s.pipeline,s.wonValue,s.collected];
+/* One row per value of a dimension (state, programme, source…) with the standard metrics. */
+function dimensionModel(leads,dim,ctx,{title,sheet,note}={}){
+ const groups=groupLeads(leads,dim,ctx,{sort:['grade','month','stage','type','status'].includes(dim)?'natural':'count'}),multi=dim==='program'||dim==='grade',district=dim==='district';
+ const quotedFor=g=>g.leads.reduce((n,l)=>{const q=quotedStudents(l,S.quotes);return n+((dim==='program'?q.byProgram:q.byGrade)[g.key]||0)},0);
+ const allQuoted=multi?leads.reduce((n,l)=>n+Object.values(quotedStudents(l,S.quotes).byGrade).reduce((a,b)=>a+b,0),0):0;
+ const stateOf=g=>{const counts={};g.leads.forEach(l=>{const s=String(l.state||'').trim();if(s)counts[s]=(counts[s]||0)+1});return Object.entries(counts).sort((a,b)=>b[1]-a[1])[0]?.[0]||''};
+ return {title:title||`Leads by ${DIMENSIONS[dim].label.toLowerCase()}`,sheet,note:note||(multi?`A lead quoted for several ${dim==='program'?'programmes':'grades'} counts under each; the total counts each lead once. Students quoted come from the lead's current quotation.`:''),
+  columns:[[DIMENSIONS[dim].label,'text'],...(district?[['State','text']]:[]),...SUMMARY_COLS,...(multi?[['Students quoted','int']]:[])],
+  rows:groups.map(g=>[g.label,...(district?[stateOf(g)]:[]),...summaryCells(summarize(g.leads,ctx)),...(multi?[quotedFor(g)]:[])]),
+  total:['Total',...(district?['']:[]),...summaryCells(summarize(leads,ctx)),...(multi?[allQuoted]:[])]}}
+function pivotModel(leads,rowDim,colDim,measure,ctx,{title,sheet,ensureColumns=[]}={}){
+ const p=pivotLeads(leads,rowDim,colDim,measure,ctx,{ensureColumns}),f=MEASURES[measure].format,max=Math.max(1,...p.rows.flatMap(r=>r.cells));
+ const heat=v=>({v,html:v?`<span class="heat" style="--h:${(v/max).toFixed(2)}">${fmtValue(v,f)}</span>`:'<span class="sub">–</span>'});
+ return {title:title||`${MEASURES[measure].label}: ${DIMENSIONS[rowDim].label} × ${DIMENSIONS[colDim].label}`,sheet,
+  note:rowDim==='program'||rowDim==='grade'||colDim==='program'||colDim==='grade'?'Totals count each lead once, so they can be lower than the sum of a row or column.':'',
+  columns:[[`${DIMENSIONS[rowDim].label} \\ ${DIMENSIONS[colDim].label}`,'text'],...p.columns.map(c=>[c.label,f]),['Total',f]],
+  rows:p.rows.map(r=>[r.label,...r.cells.map(heat),r.total]),total:['Total',...p.columns.map(c=>c.total),p.total]}}
+
+function reportData(){const ctx=leadCtx(),f=FILTERS.rep,base=S.leads,leads=filterLeads(base,f,ctx);
+ const activity=filterLeads(base,f,ctx,{skipDates:true}),activityIds=new Set(activity.map(l=>l.id));
+ return {ctx,f,base,leads,activity,activityIds,sum:summarize(leads,ctx),fu:S.fu.filter(x=>activityIds.has(x.lead)),filters:describeFilters(f,ctx,base),
+  range:f.from||f.to?`${f.from||'start'} to ${f.to||'today'}`:'All dates'}}
+const fuStats=(list,f)=>({planned:list.filter(x=>inDateRange(x.due,f)).length,done:list.filter(x=>x.done&&inDateRange(x.doneOn,f)).length,
+ onTime:list.filter(x=>x.done&&inDateRange(x.doneOn,f)&&x.doneOn<=x.due).length,overdue:list.filter(x=>!x.done&&x.due<today&&isLeadActive(L(x.lead))).length,
+ upcoming:list.filter(x=>!x.done&&x.due>=today&&x.due<=day(7)).length});
+const invoiceStats=(inv,f)=>{const paid=inv.reduce((n,i)=>n+invPaid(i),0),amt=inv.reduce((n,i)=>n+i.amt,0);
+ return {invoiced:amt,collected:paid,period:S.pays.filter(p=>inv.some(i=>i.id===p.inv)&&inDateRange(p.date,f)).reduce((n,p)=>n+p.amt,0),
+  outstanding:amt-paid,overdue:inv.filter(i=>i.due<today).reduce((n,i)=>n+Math.max(0,i.amt-invPaid(i)),0),
+  next:inv.filter(i=>invPaid(i)<i.amt).map(i=>i.due).sort()[0]||''}};
+
+/* Each report returns blocks: { html } for KPIs/charts/controls, or { model } for a table. */
+const REPORT_BUILDERS={
+ overview:d=>{const s=d.sum,{ctx}=d,done=d.fu.filter(x=>x.done&&inDateRange(x.doneOn,d.f)).length,overdue=d.fu.filter(x=>!x.done&&x.due<today&&isLeadActive(L(x.lead))).length;
+  const newL=d.leads.filter(l=>leadType(l)==='New'),existing=d.leads.filter(l=>leadType(l)==='Existing'),wonNew=newL.filter(l=>l.stage==='Won').length,wonEx=existing.filter(l=>l.stage==='Won').length;
+  const top=(dim,measure,n=8)=>groupLeads(d.leads,dim,ctx).map(g=>[g.label,measureValue(g.leads,measure,ctx)]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]).slice(0,n);
+  const kpis=[[s.count,'int','leads in report'],[newL.length,'int','new opportunities'],[existing.length,'int','existing renewals'],[s.open,'int','active open pipeline'],[s.pipeline,'inr','open pipeline value'],[s.students,'int','students across leads'],[wonNew,'int','new business won'],[wonEx,'int','renewals won'],[s.winRate,'pct','win rate (won ÷ closed)'],[s.conversion,'pct','conversion (won ÷ all leads)'],[s.wonValue,'inr','won contract value'],[s.avgDeal,'inr','average deal size'],[s.collected,'inr','fees collected'],[s.wonValue-s.collected,'inr','still to collect'],[done,'int','follow-ups completed'],[overdue,'int','overdue follow-ups',overdue>0],[s.inactive,'int','inactive leads'],[s.lost,'int','lost leads']];
+  const chart=(title,rows,fmt)=>`<div class="panel"><h3>${title}</h3><div class="report-chart">${rows.length?bars(rows,fmt):'<p class="empty">No data for these filters</p>'}</div></div>`;
+  const months=groupLeads(d.leads,'month',ctx).map(g=>[g.label,g.leads.length]).slice(-12),num=v=>v.toLocaleString('en-IN');
+  return [{html:`<div class="kpis">${kpis.map(([v,f,l,a])=>kpi(fmtValue(v,f),l,a)).join('')}</div>`},
+   {html:`<div class="row2">${chart('Leads by stage',STAGES.map(st=>[st,d.leads.filter(l=>l.stage===st).length]),num)}${chart('Leads created by month',months,num)}</div>`},
+   {html:`<div class="row2">${chart('Won value by sales staff',top('owner','wonValue'),inr)}${chart('Open pipeline by sales staff',top('owner','pipeline'),inr)}</div>`},
+   {html:`<div class="row2">${chart('Leads by state',top('state','count'),num)}${chart('Leads by programme',top('program','count'),num)}</div>`},
+   {model:{title:'Summary',sheet:'Summary',columns:[['Metric','text'],['Value','text']],rows:kpis.map(([v,f,l])=>[l.charAt(0).toUpperCase()+l.slice(1),{v,f}])},screen:false}]},
+ pipeline:d=>{const {ctx}=d;
+  const stageModel={title:'Pipeline by stage',sheet:'Pipeline',note:'Days open is counted from the lead creation date. Quoted value is the current quotation of each lead.',
+   columns:[['Stage','text'],['Leads','int'],['% of leads','pct'],['Students','int'],['Quoted value','inr'],['Avg. quoted value','inr'],['Avg. days open','int'],['Open follow-ups','int'],['Overdue follow-ups','int']],
+   rows:STAGES.map(st=>{const g=d.leads.filter(l=>l.stage===st),s=summarize(g,ctx),ids=new Set(g.map(l=>l.id)),fu=d.fu.filter(x=>ids.has(x.lead)&&!x.done);
+    return [{v:st,html:stageTag(st)},g.length,d.leads.length?g.length/d.leads.length:0,s.students,s.quoted,g.length?s.quoted/g.length:0,g.length?Math.round(g.reduce((n,l)=>n+ageDays(l.created),0)/g.length):0,fu.length,fu.filter(x=>x.due<today).length]}),
+   total:['Total',d.leads.length,d.leads.length?1:0,d.sum.students,d.sum.quoted,d.leads.length?d.sum.quoted/d.leads.length:0,d.leads.length?Math.round(d.leads.reduce((n,l)=>n+ageDays(l.created),0)/d.leads.length):0,d.fu.filter(x=>!x.done&&d.leads.some(l=>l.id===x.lead)).length,d.fu.filter(x=>!x.done&&x.due<today&&d.leads.some(l=>l.id===x.lead)).length]};
+  return [{html:`<div class="panel"><h3>Stage funnel</h3><div class="report-chart">${bars(STAGES.map(st=>[st,d.leads.filter(l=>l.stage===st).length]),v=>v.toLocaleString('en-IN'))}</div></div>`},{model:stageModel},
+   {model:pivotModel(d.leads,'owner','stage','count',ctx,{title:'Leads by sales staff and stage',sheet:'Staff x Stage',ensureColumns:STAGES})},
+   {model:pivotModel(d.leads,'owner','stage','quoted',ctx,{title:'Quoted value by sales staff and stage',sheet:'Staff x Stage value',ensureColumns:STAGES})}]},
+ team:d=>{const {ctx}=d,ids=new Set(d.leads.map(l=>l.to));
+  const people=S.users.filter(u=>u.role!=='School'&&(u.active||ids.has(u.id)));
+  const teamModel={title:'Sales team performance',sheet:'Sales team',note:'Lead figures use leads matching the filters. Follow-ups completed use the completion date within the date range.',
+   columns:[['Team member','text'],['Role','text'],['Assigned','int'],['Added','int'],['Open','int'],['Won','int'],['Lost','int'],['Win rate','pct'],['Students','int'],['Open pipeline','inr'],['Won value','inr'],['Collected','inr'],['Follow-ups done','int'],['Overdue follow-ups','int']],
+   rows:people.map(u=>{const own=d.leads.filter(l=>l.to===u.id),s=summarize(own,ctx),fu=d.fu.filter(x=>x.by===u.id);
+    return [{v:u.name,html:`<b>${esc(u.name)}</b>`},(ROLES[u.role]||u.role||'').split(' (')[0],own.length,d.leads.filter(l=>l.by===u.id).length,s.open,s.won,s.lost,s.winRate,s.students,s.pipeline,s.wonValue,s.collected,fu.filter(x=>x.done&&inDateRange(x.doneOn,d.f)).length,d.fu.filter(x=>!x.done&&x.due<today&&L(x.lead)?.to===u.id&&isLeadActive(L(x.lead))).length]}),
+   total:['Total','',d.leads.length,d.leads.length,d.sum.open,d.sum.won,d.sum.lost,d.sum.winRate,d.sum.students,d.sum.pipeline,d.sum.wonValue,d.sum.collected,d.fu.filter(x=>x.done&&inDateRange(x.doneOn,d.f)).length,d.fu.filter(x=>!x.done&&x.due<today&&isLeadActive(L(x.lead))).length]};
+  const detailRows=people.flatMap(u=>d.leads.filter(l=>l.to===u.id||l.by===u.id).map(l=>({u,l})));
+  const detailModel={title:'Lead detail by sales staff',sheet:'Staff detail',columns:[['Team member','text'],['School','text'],['Attribution','text'],['Status','text'],['Type','text'],['Stage','text'],['Source','text'],['District','text'],['State','text'],['Programmes','text'],['Students','int'],['Created','text'],['Quotations','int'],['Quoted value','inr'],['Won value','inr'],['Collected','inr']],
+   rows:detailRows.map(({u,l})=>[u.name,l.school,[l.to===u.id?'Assigned':'',l.by===u.id?'Added':''].filter(Boolean).join(' / '),isLeadActive(l)?'Active':'Inactive',leadType(l),l.stage,l.source||'',l.district||'',l.state||'',programNames(l).join(', '),+l.strength||0,l.created||'',S.quotes.filter(x=>x.lead===l.id).length,ctx.quotedValue(l),ctx.wonValue(l),ctx.collected(l)])};
+  const details=people.map(u=>{const rows=detailModel.rows.filter((_,i)=>detailRows[i].u===u);if(!rows.length)return '';const own=d.leads.filter(l=>l.to===u.id),s=summarize(own,ctx);
+   return `<details class="panel staff-report-detail"><summary><b>${esc(u.name)}</b> · ${esc((ROLES[u.role]||'').split(' (')[0])} · ${own.length} assigned · ${s.won} won · ${inr(s.wonValue)} won value</summary>${tableHtml({...detailModel,title:`${u.name}: associated leads`,columns:detailModel.columns.slice(1),rows:rows.map(r=>r.slice(1))})}</details>`}).join('');
+  return [{model:teamModel},{html:`<div class="panel"><h3>Detailed report by sales staff</h3><p class="sub">Expand a team member for lead-level stage, source, quotation, contract and collection details.</p>${details||'<p class="empty">No staff data for these filters</p>'}</div>`},{model:detailModel,screen:false}]},
+ geo:d=>[{model:dimensionModel(d.leads,'state',d.ctx,{title:'State-wise report',sheet:'By state'})},{model:dimensionModel(d.leads,'district',d.ctx,{title:'District-wise report',sheet:'By district'})},
+  {model:pivotModel(d.leads,'state','stage','count',d.ctx,{title:'Leads by state and stage',sheet:'State x Stage',ensureColumns:STAGES})},{model:dimensionModel(d.leads,'city',d.ctx,{title:'City-wise report',sheet:'By city'})}],
+ programs:d=>{const grades=[...new Set(d.leads.flatMap(l=>Object.keys(quotedStudents(l,S.quotes).byGrade)))].sort((a,b)=>Number(a)-Number(b)),programs={};
+  d.leads.forEach(l=>{const rows=currentQuote(l.id,S.quotes)?.rows||[];rows.forEach(r=>{if(!r.p)return;programs[r.p]||={};programs[r.p][String(r.grade)]=(programs[r.p][String(r.grade)]||0)+(Number(r.n)||0)})});
+  const pids=Object.keys(programs),gradeTotals=grades.map(g=>pids.reduce((n,p)=>n+(programs[p][g]||0),0));
+  const studentModel={title:'Students quoted by programme and grade',sheet:'Programme x Grade',note:'From each lead\'s current quotation (the accepted one, else the latest).',
+   columns:[['Programme','text'],...grades.map(g=>[`Grade ${g}`,'int']),['Total','int']],
+   rows:pids.map(p=>{const cells=grades.map(g=>programs[p][g]||0);return [S.products.find(x=>x.id===p)?.name||'Removed programme',...cells,cells.reduce((a,b)=>a+b,0)]}),
+   total:['Total',...gradeTotals,gradeTotals.reduce((a,b)=>a+b,0)],empty:'No quotations for these filters'};
+  return [{model:dimensionModel(d.leads,'program',d.ctx,{title:'Programme-wise report',sheet:'By programme'})},{model:dimensionModel(d.leads,'grade',d.ctx,{title:'Grade-wise report',sheet:'By grade'})},{model:studentModel},
+   {model:pivotModel(d.leads,'program','stage','count',d.ctx,{title:'Leads by programme and stage',sheet:'Programme x Stage',ensureColumns:STAGES})}]},
+ sources:d=>[{model:dimensionModel(d.leads,'source',d.ctx,{title:'Lead source performance',sheet:'By source'})},{model:dimensionModel(d.leads,'type',d.ctx,{title:'New business vs renewals',sheet:'By lead type'})},
+  {model:dimensionModel(d.leads,'role',d.ctx,{title:'Performance by team type',sheet:'By team type'})},
+  {model:{...dimensionModel(d.leads,'month',d.ctx,{title:'Monthly trend (by created month)',sheet:'By month'}),rows:groupLeads(d.leads,'month',d.ctx).map(g=>[g.label,...summaryCells(summarize(g.leads,d.ctx))])}}],
+ followups:d=>{const people=S.users.filter(u=>u.role!=='School'&&(u.active||d.fu.some(x=>x.by===u.id)));
+  const cols=[['Planned (due in range)','int'],['Completed in range','int'],['Completed on time','int'],['Overdue now','int'],['Due in next 7 days','int']],cells=s=>[s.planned,s.done,s.onTime,s.overdue,s.upcoming];
+  const types=[...new Set(d.fu.map(x=>x.type||'Other'))].sort();
+  return [{html:`<p class="sub">Follow-ups are counted for leads matching the filters (any creation date). Planned uses the due date and Completed the completion date within the date range.</p>`},
+   {model:{title:'Follow-ups by team member',sheet:'Follow-ups by staff',columns:[['Team member','text'],...cols],rows:people.map(u=>[u.name,...cells(fuStats(d.fu.filter(x=>x.by===u.id),d.f))]),total:['Total',...cells(fuStats(d.fu,d.f))]}},
+   {model:{title:'Follow-ups by type',sheet:'Follow-ups by type',columns:[['Type','text'],...cols],rows:types.map(t=>[t,...cells(fuStats(d.fu.filter(x=>(x.type||'Other')===t),d.f))]),total:['Total',...cells(fuStats(d.fu,d.f))]}},
+   {model:{title:'Overdue follow-ups',sheet:'Overdue follow-ups',columns:[['School','text'],['Assigned to','text'],['Planned by','text'],['Type','text'],['Due','text'],['Days overdue','int'],['What to do','text']],
+    rows:d.fu.filter(x=>!x.done&&x.due<today&&isLeadActive(L(x.lead))).sort((a,b)=>a.due.localeCompare(b.due)).map(x=>{const l=L(x.lead);return [schoolLink(l),uName(l.to),uName(x.by),x.type||'',x.due,ageDays(x.due),x.note||'']}),empty:'No overdue follow-ups'}},
+   {model:{title:'Completed follow-ups in range',sheet:'Completed follow-ups',columns:[['Completed','text'],['School','text'],['By','text'],['Type','text'],['Outcome','text']],
+    rows:d.fu.filter(x=>x.done&&inDateRange(x.doneOn,d.f)).sort((a,b)=>String(b.doneOn).localeCompare(String(a.doneOn))).map(x=>[x.doneOn,schoolLink(L(x.lead)),uName(x.by),x.type||'',x.out||'']),empty:'No follow-ups completed in this range'}}]},
+ collections:d=>{const leads=d.activity.filter(l=>S.inv.some(i=>i.lead===l.id)),cols=[['Contract value','inr'],['Invoiced','inr'],['Collected (all time)','inr'],['Collected in range','inr'],['Outstanding','inr'],['Overdue','inr']];
+  const statsFor=ls=>{const inv=S.inv.filter(i=>ls.some(l=>l.id===i.lead));return {...invoiceStats(inv,d.f),contract:ls.reduce((n,l)=>n+contract(l.id),0)}};
+  const cells=s=>[s.contract,s.invoiced,s.collected,s.period,s.outstanding,s.overdue],all=statsFor(leads);
+  const owners=[...new Set(leads.map(l=>l.to))];
+  const pays=S.pays.filter(p=>inDateRange(p.date,d.f)).map(p=>({p,i:S.inv.find(x=>x.id===p.inv)})).filter(x=>x.i&&d.activityIds.has(x.i.lead)).sort((a,b)=>String(b.p.date).localeCompare(String(a.p.date)));
+  return [{html:`<div class="kpis">${kpi(inr(all.invoiced),'invoiced')}${kpi(inr(all.collected),'collected (all time)')}${kpi(inr(all.period),'collected in date range')}${kpi(inr(all.outstanding),'outstanding')}${kpi(inr(all.overdue),'overdue',all.overdue>0)}</div><p class="sub">Schools with invoices that match the filters (any creation date). "Collected in range" uses the payment date.</p>`},
+   {model:{title:'Collections by school',sheet:'Collections by school',columns:[['School','text'],['Assigned to','text'],['State','text'],...cols,['Next due','text']],rows:leads.map(l=>{const s=statsFor([l]);return [schoolLink(l),uName(l.to),l.state||'',...cells(s),s.next]}),total:['Total','','',...cells(all),''],empty:'No invoices for these filters'}},
+   {model:{title:'Collections by sales staff',sheet:'Collections by staff',columns:[['Team member','text'],['Schools','int'],...cols],rows:owners.map(id=>{const ls=leads.filter(l=>l.to===id);return [uName(id),ls.length,...cells(statsFor(ls))]}),total:['Total',leads.length,...cells(all)],empty:'No invoices for these filters'}},
+   {model:{title:'Payments received in range',sheet:'Payments',columns:[['Date','text'],['School','text'],['Invoice','text'],['Mode','text'],['Reference','text'],['Amount','inr']],rows:pays.map(({p,i})=>[p.date||'',L(i.lead)?.school||'',i.no||'',p.mode||'',p.ref||'',p.amt]),total:['Total','','','','',pays.reduce((n,x)=>n+x.p.amt,0)],empty:'No payments in this range'}}]},
+ matrix:d=>{const sel=(id,list,value,label)=>`<label>${label}<select data-rm="${id}">${list.map(([k,l])=>`<option value="${k}"${k===value?' selected':''}>${esc(l)}</option>`).join('')}</select></label>`,dims=MATRIX_DIMS.map(k=>[k,DIMENSIONS[k].label]);
+  return [{html:`<div class="panel report-filters matrix-controls"><p class="sub full-row">Build your own report: choose what goes in the rows and columns, and what to measure. The filters above still apply.</p>${sel('row',dims,reportUi.row,'Rows')}${sel('col',dims,reportUi.col,'Columns')}${sel('measure',Object.entries(MEASURES).map(([k,m])=>[k,m.label]),reportUi.measure,'Measure')}<button type="button" class="ghost sm" data-rm-swap>Swap rows and columns</button></div>`,print:false},
+   {model:pivotModel(d.leads,reportUi.row,reportUi.col,reportUi.measure,d.ctx,{sheet:'Matrix',ensureColumns:reportUi.col==='stage'?STAGES:[]})}]},
+ list:d=>{const m=leadListModel(sortLeads(d.leads,d.ctx),d.ctx),cap=500;
+  return [{model:m.rows.length>cap?{...m,rows:m.rows.slice(0,cap),note:`Showing the first ${cap} of ${m.rows.length} leads. Export to Excel for the full list.`}:m,sheetModel:m}]}};
+
+V.rep=()=>{const d=reportData(),tabs=printAll?REPORTS:REPORTS.filter(([k])=>k===reportUi.tab);
+ const sections=tabs.map(([k,label])=>`<section class="report-section"><h2 class="report-title">${esc(label)}</h2>${REPORT_BUILDERS[k](d).filter(b=>b.screen!==false).map(b=>b.html!=null?(b.print===false?`<div class="no-print">${b.html}</div>`:b.html):tableHtml(b.model)).join('')}</section>`).join('');
+ return `<div class="bar2 report-head"><div><h2>Reports</h2><p class="sub">${d.leads.length} of ${d.base.length} leads · created ${esc(d.range)}</p></div><div class="report-actions"><button class="ghost" data-export="xlsx">Excel (all reports)</button><button class="ghost" data-export="pdf">PDF (this report)</button><button class="hot" data-export="pdfall">PDF (all reports)</button></div></div>
+ <div class="report-tabs" role="group" aria-label="Reports">${REPORTS.map(([k,l])=>`<button type="button" data-rtab="${k}" aria-pressed="${k===reportUi.tab}">${esc(l)}</button>`).join('')}</div>
+ ${filterPanel('rep',d.base)}
+ <div class="print-head"><h1>SPECTROPY CRM · Sales report</h1><p>Generated ${esc(nowTs())} by ${esc(me().name)}</p></div>${filterChips(d.f,d.base)}
+ ${sections}`};
+function exportReportXlsx(){const d=reportData(),sheets=[];
+ for(const [k,label] of REPORTS)for(const b of REPORT_BUILDERS[k](d)){const m=b.sheetModel||b.model;if(m)sheets.push(sheetFromModel(m,m.sheet||`${label} ${sheets.length+1}`,d.filters))}
+ downloadXlsx(sheets,`spectropy-sales-report-${d.f.from||'all'}-${d.f.to||today}.xlsx`)}
+function printReport(all){printAll=all;render();
+ const done=()=>{window.removeEventListener('afterprint',done);if(printAll){printAll=false;render()}};
+ window.addEventListener('afterprint',done);window.print()}
 
 V.log=()=>{const fu=$('flu')?.value||'';const l=S.log.filter(x=>!fu||x.u===fu);
  return `<div class="bar2"><h2>Activity log</h2><select id="flu" style="width:auto" aria-label="Filter by user"><option value="">Everyone</option>${S.users.map(u=>`<option value="${u.id}"${u.id===fu?' selected':''}>${esc(u.name)}</option>`).join('')}</select></div>
@@ -576,12 +724,16 @@ function selectedPartnerAdmins(form){
  if(!adminIds.length)throw new Error('Select at least one Admin, or choose All admins.');
  return {mode:'selected',adminIds};
 }
+/* Programmes and grades a school is interested in; used by the Programme and Grade views until it has a quotation. */
+function interestFields(lead){const chosen=new Set(lead?.programs||[]),grades=new Set(lead?.grades||[]),products=S.products.filter(p=>p.active||chosen.has(p.id));
+ return `<fieldset class="full lead-form-grid"><legend>Programmes and grades of interest (optional)</legend><p class="full sub">Used for the Programme and Grade views and reports until the school has a quotation; after that, the quotation's programmes and grades are used.</p><div class="full check-grid" role="group" aria-label="Programmes of interest">${products.map(p=>`<label class="check"><input type="checkbox" name="programs" value="${esc(p.id)}"${chosen.has(p.id)?' checked':''}> ${esc(p.name)}</label>`).join('')||'<span class="sub">No programmes configured yet</span>'}</div><div class="full check-grid grades" role="group" aria-label="Grades of interest"><span class="sub">Grades</span>${GRADES.map(g=>`<label class="check"><input type="checkbox" name="grades" value="${g}"${grades.has(g)?' checked':''}> ${g}</label>`).join('')}</div></fieldset>`}
+const readInterest=()=>({programs:[...document.querySelectorAll('#frm input[name=programs]:checked')].map(x=>x.value),grades:[...document.querySelectorAll('#frm input[name=grades]:checked')].map(x=>x.value)});
 const FORMS={
  lead:()=>{
   const newFields=`<fieldset class="full lead-form-grid" data-lead-section="new"><legend>New school opportunity</legend>${fld('school','School name')}${fld('area','Area')}${fld('city','City')}${fld('district','District')}${fld('state','State')}${fld('person','Decision maker')}${fld('prole','Role',opts(['Principal','Owner','Correspondent','Director','Academic head']))}${fld('phone','Phone')}${fld('strength','Student strength','count')}${fld('source','Lead source',opts(['Cold call','Principals\' meet','Referral','Website','Exhibition','Channel partner','Distributor','Freelancer']))}</fieldset>`;
   const existingFields=`<fieldset class="full lead-form-grid" data-lead-section="existing" hidden><legend>Existing school renewal</legend><p class="full sub">This school may be new to the CRM. Enter its details and renewal cycle; it follows the same stages as a New lead.</p>${fld('school','School name')}${fld('period','Renewal cycle / academic year','text')}${fld('area','Area')}${fld('city','City')}${fld('district','District')}${fld('state','State')}${fld('person','Decision maker')}${fld('prole','Role')}${fld('phone','Phone')}${fld('strength','Student strength','count')}</fieldset>`;
   const assign=can('assign')?fld('to','Assign to','<select>'+userOpts(me().id)+'</select>'):'';
-  return ['Add school opportunity',`<label>Lead type<select id="leadType" name="type"><option value="New">New</option><option value="Existing">Existing</option></select></label>${newFields}${existingFields}${assign}`,
+  return ['Add school opportunity',`<label>Lead type<select id="leadType" name="type"><option value="New">New</option><option value="Existing">Existing</option></select></label>${newFields}${existingFields}${interestFields()}${assign}`,
    f=>{
     if(f.type==='Existing'){
      const school=String(f.school||'').trim();
@@ -591,17 +743,17 @@ const FORMS={
      const key=normalizeRenewalPeriod(period);
      if(S.leads.some(l=>l.type==='Existing'&&normalizeRenewalPeriod(l.school)===normalizeRenewalPeriod(school)&&normalizeRenewalPeriod(l.renewalPeriod)===key))
       throw new Error('A renewal opportunity already exists for this school and cycle.');
-     const l={id:'l'+Date.now(),type:'Existing',renewalPeriod:period,school,area:String(f.area||'').trim(),city:String(f.city||'').trim(),district:String(f.district||'').trim(),state:String(f.state||'').trim(),person:String(f.person||'').trim(),prole:String(f.prole||'').trim(),phone:String(f.phone||'').trim(),strength:+f.strength||0,source:'Existing customer renewal',stage:'New',to:f.to||me().id,by:me().id,created:today};
+     const l={id:'l'+Date.now(),type:'Existing',renewalPeriod:period,school,area:String(f.area||'').trim(),city:String(f.city||'').trim(),district:String(f.district||'').trim(),state:String(f.state||'').trim(),person:String(f.person||'').trim(),prole:String(f.prole||'').trim(),phone:String(f.phone||'').trim(),strength:+f.strength||0,source:'Existing customer renewal',...readInterest(),stage:'New',to:f.to||me().id,by:me().id,created:today};
      S.leads.push(l);log(`Added ${period} renewal opportunity for ${l.school}${l.to!==me().id?' and assigned to '+uName(l.to):''}`);return;
     }
     if(f.type!=='New')throw new Error('Choose New or Existing as the lead type.');
-    const l={id:'l'+Date.now(),...f,type:'New',strength:+f.strength||0,stage:'New',to:f.to||me().id,by:me().id,created:today};S.leads.push(l);log(`Added lead ${l.school}${l.to!==me().id?' and assigned to '+uName(l.to):''}`);
+    const l={id:'l'+Date.now(),...f,...readInterest(),type:'New',strength:+f.strength||0,stage:'New',to:f.to||me().id,by:me().id,created:today};S.leads.push(l);log(`Added lead ${l.school}${l.to!==me().id?' and assigned to '+uName(l.to):''}`);
    }];
   },
  leadEdit:id=>{const lead=L(id),assign=can('assign')?fld('to','Assign to','<select>'+userOpts(lead.to)+'</select>'):'';
-  return [`Edit ${lead.school}`,`${fld('school','School name','text',lead.school)}${lead.type==='Existing'?`<p class="full sub">Renewal cycle is fixed after creation to preserve renewal history.</p>`:''}${fld('area','Area','text',lead.area)}${fld('city','City','text',lead.city)}${fld('district','District','text',lead.district)}${fld('state','State','text',lead.state)}${fld('person','Decision maker','text',lead.person)}${fld('prole','Role','text',lead.prole)}${fld('phone','Phone','text',lead.phone)}${fld('strength','Student strength','count',lead.strength)}${lead.type==='New'?fld('source','Lead source','text',lead.source):''}${assign}`,
+  return [`Edit ${lead.school}`,`${fld('school','School name','text',lead.school)}${lead.type==='Existing'?`<p class="full sub">Renewal cycle is fixed after creation to preserve renewal history.</p>`:''}${fld('area','Area','text',lead.area)}${fld('city','City','text',lead.city)}${fld('district','District','text',lead.district)}${fld('state','State','text',lead.state)}${fld('person','Decision maker','text',lead.person)}${fld('prole','Role','text',lead.prole)}${fld('phone','Phone','text',lead.phone)}${fld('strength','Student strength','count',lead.strength)}${lead.type==='New'?fld('source','Lead source','text',lead.source):''}${interestFields(lead)}${assign}`,
    f=>{if(!String(f.school||'').trim())throw new Error('Enter the school name.');
-    Object.assign(lead,{school:String(f.school).trim(),area:String(f.area||'').trim(),city:String(f.city||'').trim(),district:String(f.district||'').trim(),state:String(f.state||'').trim(),person:String(f.person||'').trim(),prole:String(f.prole||'').trim(),phone:String(f.phone||'').trim(),strength:Math.max(0,+f.strength||0)});
+    Object.assign(lead,{school:String(f.school).trim(),area:String(f.area||'').trim(),city:String(f.city||'').trim(),district:String(f.district||'').trim(),state:String(f.state||'').trim(),person:String(f.person||'').trim(),prole:String(f.prole||'').trim(),phone:String(f.phone||'').trim(),strength:Math.max(0,+f.strength||0),...readInterest()});
     if(lead.type==='New')lead.source=String(f.source||'').trim();
     if(can('assign')&&f.to)lead.to=f.to;
     log(`Updated lead details for ${lead.school}`);
@@ -710,7 +862,8 @@ const FORMS={
   }] }};
 /* Rebuilding HTML replaces the focused field: put focus (and the caret) back on its replacement. */
 function focusKey(el){if(!el||el===document.body)return null;if(el.id)return '#'+CSS.escape(el.id);
- const a=[...el.attributes].find(x=>x.name==='name'||x.name.startsWith('data-'));return a?`${el.tagName}[${a.name}="${CSS.escape(a.value)}"]`:null}
+ const a=[...el.attributes].find(x=>x.name==='name'||x.name.startsWith('data-'));if(!a)return null;
+ const key=`${el.tagName}[${a.name}="${CSS.escape(a.value)}"]`;return el.type==='checkbox'&&el.getAttribute('value')!=null?`${key}[value="${CSS.escape(el.value)}"]`:key}
 function keepFocus(container,rebuild){const a=document.activeElement,key=container&&a&&container.contains(a)?focusKey(a):null;
  let start=null,end=null;try{start=a.selectionStart;end=a.selectionEnd}catch{}
  rebuild();if(!key||a.isConnected)return;
@@ -864,6 +1017,7 @@ document.addEventListener('input',e=>{const t=e.target;if(!t.matches?.('input[da
 $('frm').addEventListener('keydown',e=>{const t=e.target;if(e.key!=='Enter'||!t.matches?.('#qb input[data-digits]'))return;e.preventDefault();
  const fields=[...document.querySelectorAll('#qb input.qn')],next=fields[fields.indexOf(t)+1];if(next)next.focus();else t.blur()});
 document.addEventListener('click',async e=>{
+ if(openMs&&!e.target.closest('details.ms')){openMs=null;document.querySelectorAll('details.ms[open]').forEach(x=>{x.open=false})}
  const a=e.target.closest('a[data-open],a[data-back],a[data-v]');if(a){
   if(e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return; // let the browser open a new tab or window
   e.preventDefault();if(a.dataset.v)go(a.dataset.v);else go(view,a.dataset.open||null);return}
@@ -875,8 +1029,15 @@ document.addEventListener('click',async e=>{
  if(d.account){openForm('account',d.account);return}
  if(d.resetAccount){try{const result=await accountRequest({action:'reset',userId:d.resetAccount});const user=S.users.find(item=>item.id===result.userId);render();showTemporaryPassword({...result,user})}catch(error){sync(error instanceof Error?error.message:'Could not reset this password.')}return}
  if(d.export==='xlsx'){exportReportXlsx();return}
- if(d.export==='pdf'){window.print();return}
- if(d.export==='reset'){reportFrom=day(-29);reportTo=today;return render()}
+ if(d.export==='pdf'){printReport(false);return}
+ if(d.export==='pdfall'){printReport(true);return}
+ if(d.lexport){exportLeadsXlsx();return}
+ if(d.lview){leadUi.mode=d.lview==='kanban'?'kanban':'table';writePref('leadView',leadUi);return render()}
+ if(d.lsort){leadUi.dir=leadUi.sort===d.lsort&&leadUi.dir==='desc'?'asc':'desc';leadUi.sort=d.lsort;writePref('leadView',leadUi);return render()}
+ if(d.rtab){reportUi.tab=d.rtab;printAll=false;writePref('reportView',reportUi);return render()}
+ if('rmSwap' in d){[reportUi.row,reportUi.col]=[reportUi.col,reportUi.row];writePref('reportView',reportUi);return render()}
+ if(d.fclear){FILTERS[d.fclear]=emptyFilters('all',today);if(d.fclear==='leads')q='';openMs=null;return render()}
+ if(d.mclear){const[scope,dim]=d.mclear.split('|');FILTERS[scope][dim]=[];return render()}
  if(d.quotePdf){printQuotePdf(d.quotePdf);return}
  if(b.id==='leadTemplate'){downloadLeadTemplate();return}
  if(d.editLead){openForm('leadEdit',d.editLead);return}
@@ -904,9 +1065,15 @@ document.addEventListener('click',async e=>{
  if(d.rel){S.released[d.rel]=today;log('Released payout '+d.rel.split('|').map((v,i)=>i===0?uName(v):i===1?L(v)?.school:S.rel[v]?.name).join(' · '));render()}});
 document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
  if(t.id==='leadCsv'){handleLeadCsv(t);return}
- if(t.id==='fst'||t.id==='ftype'||t.id==='factive'||t.id==='flu')render();
- if(t.id==='reportFrom'){reportFrom=t.value;render()}
- if(t.id==='reportTo'){reportTo=t.value;render()}
+ if(t.id==='flu')render();
+ if(d.mf){const[scope,dim]=d.mf.split('|'),list=FILTERS[scope][dim];FILTERS[scope][dim]=t.checked?[...new Set([...list,t.value])]:list.filter(v=>v!==t.value);return render()}
+ if(d.fp){const f=FILTERS[d.fp];f.preset=t.value;if(t.value!=='custom')Object.assign(f,datePresetRange(t.value,today));return render()}
+ if(d.fd){const[scope,k]=d.fd.split('|');FILTERS[scope][k]=t.value;FILTERS[scope].preset='custom';return render()}
+ if(d.fs){FILTERS[d.fs].status=t.value;return render()}
+ if(t.id==='lgroup'){leadUi.group=t.value;writePref('leadView',leadUi);return render()}
+ if(t.id==='lsort'){leadUi.sort=t.value;leadUi.dir=t.value==='school'?'asc':'desc';writePref('leadView',leadUi);return render()}
+ if(d.kmove){const i=d.kmove.indexOf('|');moveLead(d.kmove.slice(i+1),d.kmove.slice(0,i),t.value);return}
+ if(d.rm){reportUi[d.rm]=t.value;writePref('reportView',reportUi);return render()}
  if(d.as){const l=L(d.as);l.to=t.value;log(`Assigned ${l.school} to ${uName(t.value)}`)}
  if(d.la){const l=L(d.la);l.active=t.checked;log(`${l.school} ${t.checked?'activated':'deactivated'}`);render()}
  if(t.id==='deliv'){L(open).delivered=t.checked;log(`${L(open).school}: programme delivered = ${t.checked?'yes':'no'}`)}
@@ -923,6 +1090,18 @@ document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
  if(d.ua){const u=S.users.find(x=>x.id===d.ua);u.active=t.checked;log(`${u.name} ${t.checked?'enabled':'disabled'}`);fillMe()}
  if(d.pm){const[u,k]=d.pm.split('|'),x=S.users.find(y=>y.id===u);x.perms[k]=t.checked;log(`${x.name}: "${PERMS.find(p=>p[0]===k)[1]}" ${t.checked?'enabled':'disabled'}`)}});
 document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;render()}});
+/* Filter menus stay open across re-renders while their checkboxes are being ticked. */
+document.addEventListener('toggle',e=>{const x=e.target;if(!x.matches?.('details.ms'))return;
+ if(x.open){openMs=x.dataset.ms;document.querySelectorAll('details.ms[open]').forEach(y=>{if(y!==x)y.open=false})}else if(openMs===x.dataset.ms)openMs=null},true);
+/* Kanban: drag a card to another column to change its stage or owner. */
+const clearDrop=()=>document.querySelectorAll('.kcol.over').forEach(x=>x.classList.remove('over'));
+document.addEventListener('dragstart',e=>{const card=e.target.closest?.('[data-kcard]');if(!card)return;
+ e.dataTransfer.setData('text/plain',card.dataset.kcard);e.dataTransfer.effectAllowed='move';card.classList.add('dragging')});
+document.addEventListener('dragend',e=>{e.target.closest?.('[data-kcard]')?.classList.remove('dragging');clearDrop()});
+document.addEventListener('dragover',e=>{const col=e.target.closest?.('[data-kdrop]');if(!col)return;e.preventDefault();e.dataTransfer.dropEffect='move';
+ if(!col.classList.contains('over')){clearDrop();col.classList.add('over')}});
+document.addEventListener('drop',e=>{const col=e.target.closest?.('[data-kdrop]');if(!col)return;e.preventDefault();clearDrop();
+ const id=e.dataTransfer.getData('text/plain'),spec=col.dataset.kdrop,i=spec.indexOf('|');if(id)moveLead(id,spec.slice(0,i),spec.slice(i+1))});
 $('main').addEventListener('submit',async e=>{
  if(e.target.id!=='profileForm')return;
  e.preventDefault();const form=e.target,fields=Object.fromEntries(new FormData(form));

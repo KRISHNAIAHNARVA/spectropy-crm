@@ -402,7 +402,14 @@ function validLeadFields(item) {
     optionalText.every(key => item[key] == null ||
       (typeof item[key] === 'string' && item[key].length <= (key === 'phone' ? 40 : 120))) &&
     Number.isFinite(Number(item.strength)) && Number(item.strength) >= 0 &&
-    (item.active == null || typeof item.active === 'boolean');
+    (item.active == null || typeof item.active === 'boolean') &&
+    validInterestList(item.programs, 80) && validInterestList(item.grades, 12);
+}
+
+/* Programmes (catalogue ids) and grades a school is interested in: optional short string lists. */
+function validInterestList(list, max) {
+  return list == null || (Array.isArray(list) && list.length <= max &&
+    list.every(value => typeof value === 'string' && value.length > 0 && value.length <= 64));
 }
 
 function validateManagedUsers(state, incoming, actor) {

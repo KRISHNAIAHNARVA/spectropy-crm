@@ -54,3 +54,11 @@ test('does not allow changing the cycle after creation', () => {
   incoming.leads.find(lead => lead.id === existing.id).renewalPeriod = 'AY 2028-29';
   assert.equal(mergeUserState(state, incoming, actor).status, 403);
 });
+
+test('accepts programmes and grades of interest as short lists and rejects anything else', () => {
+  const state = stateWith([]);
+  assert.equal(submit(state, renewal('l2', 'AY 2027-28', { programs: ['p1', 'p3'], grades: ['9', '10'] })).error, undefined);
+  assert.equal(submit(state, renewal('l2', 'AY 2027-28', { programs: 'p1' })).status, 403);
+  assert.equal(submit(state, renewal('l2', 'AY 2027-28', { grades: [9] })).status, 403);
+  assert.equal(submit(state, renewal('l2', 'AY 2027-28', { grades: Array.from({ length: 13 }, (_, i) => String(i)) })).status, 403);
+});
