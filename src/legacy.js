@@ -717,6 +717,19 @@ function setPartnerVisibilityFields(){
   selection.querySelectorAll('input').forEach(input=>input.disabled=!selected);
  }
 }
+function visitCaptureFields(){
+ return `<fieldset class="full lead-form-grid" id="visitCapture" hidden><legend>Visit authentication</legend><p class="full sub">A Visit must include a live selfie and your device's current location. Location cannot be typed or selected manually.</p><label>Live selfie<input name="selfie" type="file" accept="image/*" capture="user" required disabled></label><div class="full"><button type="button" class="ghost sm" id="getVisitLocation">Use current location</button><span class="sub" id="visitLocationStatus" aria-live="polite">Location not captured</span><input name="latitude" type="hidden" disabled><input name="longitude" type="hidden" disabled><input name="accuracy" type="hidden" disabled></div></fieldset>`;
+}
+function setVisitFields(){
+ const visit=$('frm')?.querySelector('select[name="type"]')?.value==='Visit';
+ const section=$('visitCapture');if(!section)return;
+ section.hidden=!visit;section.querySelectorAll('input').forEach(input=>{input.disabled=!visit;input.required=visit&&input.name==='selfie'});
+}
+async function fileDataUrl(file){
+ if(!file||!file.size)throw new Error('Take a live selfie before saving the Visit.');
+ if(!file.type.startsWith('image/'))throw new Error('The selfie must be an image.');
+ return await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('Could not read the selfie.'));reader.readAsDataURL(file)});
+}
 function selectedPartnerAdmins(form){
  if(form.adminVisibilityMode==='all')return {mode:'all',adminIds:[]};
  const adminIds=S.users.filter(admin=>admin.role==='Admin'&&admin.id!=='u1')
@@ -759,7 +772,7 @@ const FORMS={
     log(`Updated lead details for ${lead.school}`);
    }];
  },
- fu:()=>['Add follow-up',fld('type','Type',opts(['Call','Visit','Meeting','WhatsApp','Email','Demo']))+fld('due','Due date','date',today)+fld('note','What to do','textarea'),f=>{S.fu.push({id:'f'+Date.now(),lead:open,by:me().id,...f,done:false,out:''});log(`Planned ${f.type} for ${L(open).school} on ${f.due}`)}],
+ fu:()=>['Add follow-up',fld('type','Type',opts(['Call','Visit','Meeting','WhatsApp','Email','Demo']))+fld('due','Due date','date',today)+fld('note','What to do','textarea')+visitCaptureFields(),async f=>{const item={id:'f'+Date.now(),lead:open,by:me().id,...f,done:false,out:''};if(f.type==='Visit'){if(!Number.isFinite(Number(f.latitude))||!Number.isFinite(Number(f.longitude)))throw new Error('Capture your current location before saving the Visit.');item.selfie=await fileDataUrl(f.selfie);item.latitude=Number(f.latitude);item.longitude=Number(f.longitude);item.accuracy=Number(f.accuracy)}else delete item.selfie;S.fu.push(item);log(`Planned ${f.type} for ${L(open).school} on ${f.due}`)}],
  done:id=>['Follow-up outcome',fld('out','What happened?','textarea')+fld('next','Next follow-up date (optional)','date'),f=>{const x=S.fu.find(y=>y.id===id);x.done=true;x.out=f.out;x.doneOn=today;log(`Completed ${x.type} with ${L(x.lead).school}: ${f.out||'no notes'}`);if(f.next)S.fu.push({id:'f'+Date.now(),lead:x.lead,by:me().id,type:x.type,due:f.next,note:'Follow-up after: '+(f.out||x.note),done:false,out:''})}],
  pay:id=>{const i=S.inv.find(x=>x.id===id);return['Record payment · '+i.no,fld('amt','Amount received (₹)','number',i.amt-invPaid(i))+fld('mode','Mode',opts(['Bank transfer','UPI','Cheque','Cash']))+fld('ref','Reference no.'),f=>{S.pays.push({inv:id,amt:+f.amt||0,date:today,mode:f.mode,ref:f.ref});log(`Recorded ${inr(f.amt)} from ${L(i.lead).school} (${f.mode})`)}]},
  prod:()=>{const subjects=S.subjects||DEFAULT_SUBJECTS;return['Add programme',fld('name','Programme name')+fld('grades','Grades (optional)','text','')+subjects.map((subject,index)=>`<label>${esc(subject)} per student (₹)<input name="price${index}" type="number" min="0" step="0.01" value=""></label>`).join(''),f=>{
@@ -908,7 +921,7 @@ function qb(){keepFocus($('qb'),()=>{
 })}
 let cur;
 function toggleLeadFormSections(type=$('leadType')?.value){const existing=type==='Existing';document.querySelectorAll('#frm [data-lead-section]').forEach(section=>{const active=(section.dataset.leadSection==='existing')===existing;section.hidden=!active;section.querySelectorAll('input,select,textarea').forEach(field=>field.disabled=!active)})}
-function openForm(k,arg){const[t,h,fn]=FORMS[k](arg);cur=fn;$('frm').innerHTML=`<h3 class="full" style="font-size:22px">${t}</h3>${h}<p class="full sub" id="formError" role="status" aria-live="polite"></p><div class="act"><button type="button" class="ghost" id="cx">Cancel</button><button class="hot">Save</button></div>`;$('dlg').showModal();if(k==='lead')toggleLeadFormSections();if(k==='partner'||k==='userEdit')setPartnerVisibilityFields();if(k==='quote')qb();if(k==='svc')setServiceBasisFields();if(k==='pkg'||k==='pkgEdit')updatePackageReference()}
+function openForm(k,arg){const[t,h,fn]=FORMS[k](arg);cur=fn;$('frm').innerHTML=`<h3 class="full" style="font-size:22px">${t}</h3>${h}<p class="full sub" id="formError" role="status" aria-live="polite"></p><div class="act"><button type="button" class="ghost" id="cx">Cancel</button><button class="hot">Save</button></div>`;$('dlg').showModal();if(k==='lead')toggleLeadFormSections();if(k==='fu')setVisitFields();if(k==='partner'||k==='userEdit')setPartnerVisibilityFields();if(k==='quote')qb();if(k==='svc')setServiceBasisFields();if(k==='pkg'||k==='pkgEdit')updatePackageReference()}
 function downloadLeadTemplate(){
  let url;
  try{
@@ -997,7 +1010,7 @@ function showTemporaryPassword(result){
 }
 $('credentialDlg').addEventListener('close',()=>{$('credentialContent').replaceChildren()});
 $('frm').addEventListener('submit',async e=>{e.preventDefault();$('formError').textContent='';try{const result=await cur(Object.fromEntries(new FormData(e.target)));$('dlg').close();render();if(result?.temporaryPassword)showTemporaryPassword(result)}catch(error){$('formError').textContent=error instanceof Error?error.message:'Could not save this change.'}});
-$('frm').addEventListener('change',e=>{const t=e.target;if(t.id==='leadType')toggleLeadFormSections(t.value);if(t.id==='svcBasis')setServiceBasisFields();if(t.id==='partnerRole'||t.id==='partnerVisibilityMode')setPartnerVisibilityFields();if(t.dataset.qv){const selection=qDraft?.svc.find(item=>item.id===t.dataset.qv);if(selection){selection.visits=Math.min(1000,Number(t.value)||1);qbTotals({services:false})}}});
+$('frm').addEventListener('change',e=>{const t=e.target;if(t.id==='leadType')toggleLeadFormSections(t.value);if(t.name==='type')setVisitFields();if(t.id==='svcBasis')setServiceBasisFields();if(t.id==='partnerRole'||t.id==='partnerVisibilityMode')setPartnerVisibilityFields();if(t.dataset.qv){const selection=qDraft?.svc.find(item=>item.id===t.dataset.qv);if(selection){selection.visits=Math.min(1000,Number(t.value)||1);qbTotals({services:false})}}});
 $('frm').addEventListener('input',e=>{const t=e.target;if($('pkgForm')&&['p','group','price'].includes(t.name)){updatePackageReference();return}
  if(t.dataset.pkgVisits){const entry=pkgServices.find(item=>item.id===t.dataset.pkgVisits);if(entry)entry.visits=Number(t.value)||1;return}if(!qDraft||!$('qb'))return;
  if(t.dataset.qr){const[k,f]=t.dataset.qr.split('|'),row=qDraft.rows[k];
@@ -1023,6 +1036,7 @@ document.addEventListener('click',async e=>{
   e.preventDefault();if(a.dataset.v)go(a.dataset.v);else go(view,a.dataset.open||null);return}
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.logout){try{const r=await fetch('/api/login',{method:'DELETE'});if(!r.ok){sync('Could not log out. Please try again.');return}location.reload()}catch(error){sync(error instanceof Error?`Could not log out: ${error.message}`:'Could not log out. Please try again.')}return}
+ if(b.id==='getVisitLocation'){const status=$('visitLocationStatus');status.textContent='Requesting current location…';if(!navigator.geolocation){status.textContent='Location is not available on this device.';return}navigator.geolocation.getCurrentPosition(position=>{const form=$('frm');form.elements.latitude.value=position.coords.latitude;form.elements.longitude.value=position.coords.longitude;form.elements.accuracy.value=position.coords.accuracy;status.textContent=`Location captured (accuracy ±${Math.round(position.coords.accuracy)} m)`},()=>{status.textContent='Could not capture current location. Allow location access and try again.'},{enableHighAccuracy:true,maximumAge:0,timeout:15000});return}
  if(b.id==='credentialClose')return $('credentialDlg').close();
  if(d.copyTemp){try{await navigator.clipboard.writeText($('oneTimePassword').value);sync('Temporary password copied. Share it through a secure channel only.')}catch(error){sync(error instanceof Error?`Could not copy password: ${error.message}`:'Could not copy password. Select and copy it manually.')}return}
  if(b.id==='cx')return $('dlg').close();
