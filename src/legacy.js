@@ -1361,6 +1361,11 @@ $('forceForm').addEventListener('submit',async e=>{e.preventDefault();$('forceEr
  if(!r.ok){$('forceError').textContent=body.error||'Password could not be changed.';return}
  $('forcePassword').close();location.reload();
  }catch(error){$('forceError').textContent=error instanceof Error?error.message:'Password could not be changed.'}});
+$('showSignup').addEventListener('click',()=>{$('login').close();$('signupDlg').showModal()});
+$('closeSignup').addEventListener('click',()=>{$('signupDlg').close();$('login').showModal()});
+$('showReset').addEventListener('click',()=>{$('login').close();$('resetDlg').showModal()});
+$('closeReset').addEventListener('click',()=>{$('resetDlg').close();$('login').showModal()});
+$('signupForm').addEventListener('submit',async e=>{e.preventDefault();$('signupError').textContent='';try{const r=await fetch('/api/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('signupName').value,email:$('signupEmail').value,password:$('signupPassword').value})}),body=await r.json().catch(()=>({}));if(!r.ok){$('signupError').textContent=body.error||'Could not create account.';return}$('signupDlg').close();await load()}catch(error){$('signupError').textContent=error instanceof Error?error.message:'Could not create account.'}});
 if(location.protocol==='file:'||location.hostname.endsWith('claude.ai')||location.hostname.endsWith('claudeusercontent.com')){start(null);sync('Offline demo: changes are not saved')}
 else load();
 }

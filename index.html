@@ -21,9 +21,12 @@
         <label>Password<input type="password" id="pw" autocomplete="current-password" placeholder="Enter your password" required /></label>
         <p id="lerr" class="sub" role="status" aria-live="polite"></p>
         <button class="hot">Sign in</button>
+        <p class="login-links"><button type="button" class="link-button" id="showSignup">Create a new account</button> · <button type="button" class="link-button" id="showReset">Forgot password?</button></p>
         <p class="sub apk-links" style="text-align:center;margin:4px 0 0"><a href="/downloads/spectropy-crm.apk" download>Download Android app (APK)</a> · <a href="/downloads/spectropy-crm.aab" download>App bundle (AAB)</a></p>
       </form>
     </dialog>
+    <dialog id="signupDlg"><form id="signupForm" class="login-form"><h3>Create your account</h3><p class="login-caption">Create a Sales account to get started.</p><label>Name<input id="signupName" required maxlength="100" autocomplete="name" /></label><label>Email<input id="signupEmail" type="email" required autocomplete="email" /></label><label>Password<input id="signupPassword" type="password" minlength="12" required autocomplete="new-password" /></label><p id="signupError" class="sub" role="status"></p><button class="hot">Create account</button><button type="button" class="ghost" id="closeSignup">Back to sign in</button></form></dialog>
+    <dialog id="resetDlg"><form class="login-form"><h3>Reset password</h3><p class="login-caption">Ask your SPECTROPY administrator to use Team → Reset password. Then sign in with the temporary password and choose a new one.</p><button type="button" class="hot" id="closeReset">Back to sign in</button></form></dialog>
     <dialog id="forcePassword">
       <form id="forceForm">
         <h3 class="full">Set a new password</h3>

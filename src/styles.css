@@ -190,6 +190,7 @@ dialog label.check{display:inline-flex;gap:6px;align-items:center;font-weight:50
 .login-form label{color:#263d63}
 .login-form input{background:#f8fbff;color:#142b63;border-color:#c5d9ef}
 .login-form button{width:100%;min-height:48px}
+.login-links{text-align:center;margin:0}.link-button{display:inline;width:auto!important;min-height:0!important;padding:0;border:0;background:none;color:#1769aa;text-decoration:underline;font:inherit;cursor:pointer}
 #lerr{min-height:20px;margin:0}
 #forcePassword{width:min(500px,96vw);background:#fff;color:#142b63}
 #forcePassword form{display:grid;grid-template-columns:1fr;gap:14px}
