@@ -8,6 +8,7 @@
     <link rel="icon" type="image/png" href="/icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet" />
   </head>
   <body>
@@ -25,6 +26,7 @@
         <p class="sub apk-links" style="text-align:center;margin:4px 0 0"><a href="/downloads/spectropy-crm.apk" download>Download Android app (APK)</a> · <a href="/downloads/spectropy-crm.aab" download>App bundle (AAB)</a></p>
       </form>
     </dialog>
+    <dialog id="locationGate"><form id="locationGateForm" class="login-form"><h3>Location access required</h3><p class="login-caption">SPECTROPY CRM requires location access for live field tracking. Turn on location permission to continue to the portal.</p><p id="locationGateError" class="sub" role="alert"></p><button class="hot" type="submit">Enable location access</button><button class="ghost" id="locationLogout" type="button">Sign out</button></form></dialog>
     <dialog id="signupDlg"><form id="signupForm" class="login-form"><h3>Create your account</h3><p class="login-caption">Create a Sales account to get started.</p><label>Name<input id="signupName" required maxlength="100" autocomplete="name" /></label><label>Email<input id="signupEmail" type="email" required autocomplete="email" /></label><label>Password<input id="signupPassword" type="password" minlength="12" required autocomplete="new-password" /></label><p id="signupError" class="sub" role="status"></p><button class="hot">Create account</button><button type="button" class="ghost" id="closeSignup">Back to sign in</button></form></dialog>
     <dialog id="resetDlg"><form class="login-form"><h3>Reset password</h3><p class="login-caption">Ask your SPECTROPY administrator to use Team → Reset password. Then sign in with the temporary password and choose a new one.</p><button type="button" class="hot" id="closeReset">Back to sign in</button></form></dialog>
     <dialog id="forcePassword">
@@ -43,6 +45,7 @@
       <div class="credential-actions"><button class="ghost" id="credentialClose" type="button">Done</button></div>
     </dialog>
     <dialog id="dlg"><form id="frm"></form></dialog>
+    <dialog id="chatDlg"><form id="chatForm"><h3 id="chatTitle">Chat</h3><div id="chatMessages" class="chat-messages"></div><textarea id="chatText" rows="3" maxlength="2000" placeholder="Write a message…" required></textarea><div class="act"><button type="button" class="ghost" id="chatClose">Close</button><button class="hot">Send</button></div></form></dialog>
     <script>
       new MutationObserver(() => {
         for (const cell of document.querySelectorAll('.stack td:not([data-l])')) {
@@ -53,5 +56,6 @@
       }).observe(document, { childList: true, subtree: true });
     </script>
     <script type="module" src="/src/main.jsx"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   </body>
 </html>

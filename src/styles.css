@@ -235,6 +235,7 @@ dialog{box-shadow:0 24px 70px rgba(10,32,63,.18)}
 @media(max-width:760px){main{padding-top:8px}.panel{padding:14px;border-radius:14px}.kpi{padding:13px 14px}}@media(max-width:760px){.ms-row{position:relative}.ms{position:static}.ms-list{left:0;right:0;width:auto;max-width:none;min-width:0}.filter-row>label{flex:1 1 140px}.filter-row>label select,.filter-row>label input[type=date]{width:100%;min-width:0}.kcol{flex-basis:min(280px,82vw)}}
 /* Live Tracker */
 .trk-me-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}.trk-me-head h3{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.trk-me-head .sub{max-width:62ch}
+.team-live-map{height:390px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--bg)}.tracker-map-panel .bar2{margin-bottom:10px}.tracker-map-panel .bar2 h3{margin:0}.chat-messages{height:320px;overflow:auto;padding:10px;background:var(--bg);border-radius:10px;margin:10px 0}.chat-message{background:var(--card);padding:8px 10px;border-radius:10px;margin:6px 0;max-width:80%}.chat-message.mine{margin-left:auto;background:#dceeff}.chat-message small{display:block;color:var(--mute);margin-top:4px}
 .trk-me .kpis{margin-bottom:6px}.trk-msg{color:var(--danger);font-weight:600;margin:8px 0}
 .trk-controls{margin:0 0 12px}.trk-controls .ghost{align-self:flex-end}
 .trk-route{width:100%;height:auto;display:block;margin:10px 0}.trk-route-bg{fill:color-mix(in srgb,var(--line) 35%,var(--card));stroke:var(--line)}

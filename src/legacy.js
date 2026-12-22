@@ -236,9 +236,12 @@ V.dash=()=>{const u=me(),ls=myLeads().filter(l=>u.role==='School'||isLeadActive(
  const e=earnings(u.id),earned=e.filter(x=>x.ok).reduce((a,b)=>a+b.amt,0);
  return `<div class="bar2"><h2>${due.length?`${due.length} follow-up${due.length>1?'s':''} due today${od.length?`, ${od.length} overdue`:''}`:'No follow-ups due today'}</h2><div>${trackerDashButton()} ${can('addLeads')?'<button class="hot" data-add="lead">+ Add lead</button>':''}${tracker.native?'':' <a class="ghost" href="/downloads/spectropy-crm.apk" download>Android app (APK)</a>'}</div></div>
  <div class="kpis">${kpi(open_.length,'open opportunities')}${kpi(won.length,'opportunities won')}${kpi(inr(wonV),'contract value won')}${kpi(inr(col),'fees collected')}${u.rate?kpi(inr(earned),isPartner(u)?'commission earned':'incentive earned',1):kpi(inr(wonV-col),'still to collect',1)}</div>
- <div class="row2"><div class="panel"><h3>Today's follow-ups</h3>${fuList(due)}</div>
+ <div class="panel"><h3>Chat or call your team</h3><div class="contact-actions">${S.users.filter(x=>x.id!==currentUserId&&x.active!==false&&x.role!=='School').map(x=>`<button class="ghost sm" data-chat-user="${esc(x.id)}">Chat with ${esc(x.name)}</button>${x.phone?`<a class="ghost sm" href="tel:${esc(x.phone)}">Call ${esc(x.name)}</a>`:''}`).join('')||'<span class="sub">No other users available.</span>'}</div></div>
+ ${teamView()&&tData?trackerMap():''}<div class="row2"><div class="panel"><h3>Today's follow-ups</h3>${fuList(due)}</div>
  <div class="panel"><h3>Leads by stage</h3>${bars(STAGES.map(s=>[s,ls.filter(l=>l.stage===s).length]))}</div></div>`};
 const trackerDashButton=()=>tracker.status==='tracking'?`<a class="ghost" href="${ROUTES.tracker}" data-v="tracker"><span class="tag g">● Tracking</span> ${kmText(tSessions().filter(s=>s.userId===currentUserId&&(s.day===today||!s.endedAt)).reduce((a,s)=>a+Number(s.distanceM||0),0))} today</a>`:online&&me().role!=='School'?'<button class="ghost" data-trk-in>Punch in</button>':'';
+function trackerMap(){const rows=tUsers().map(u=>{const s=tSessions().filter(x=>x.userId===u.id&&(x.day===today||!x.endedAt)).sort((a,b)=>(b.lastSeenAt||'').localeCompare(a.lastSeenAt||''))[0];return {...u,s}}).filter(r=>Number.isFinite(Number(r.s?.lastLat))&&Number.isFinite(Number(r.s?.lastLon)));return `<div class="panel tracker-map-panel"><div class="bar2"><h3>Live team map</h3><span class="sub">${rows.length} user${rows.length===1?'':'s'} with a recent GPS position · refreshes every 30 seconds</span></div><div id="teamLiveMap" class="team-live-map" data-points='${esc(JSON.stringify(rows.map(r=>({name:r.name,lat:r.s.lastLat,lon:r.s.lastLon,active:!r.s.endedAt,seen:r.s.lastSeenAt||r.s.lastTs}))))}'></div></div>`}
+function renderTrackerMap(){const el=$('teamLiveMap');if(!el||!window.L)return;const points=JSON.parse(el.dataset.points||'[]');if(!points.length){el.innerHTML='<p class="empty">No GPS positions available yet.</p>';return}const map=window.L.map(el).setView([points[0].lat,points[0].lon],6);window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(map);const bounds=[];points.forEach(p=>{const marker=window.L.marker([p.lat,p.lon]).addTo(map);marker.bindPopup(`<b>${esc(p.name)}</b><br>${p.active?'● Tracking':'Last position'}<br>${esc(p.seen?ago(p.seen):'Unknown')}`);bounds.push([p.lat,p.lon])});if(bounds.length>1)map.fitBounds(bounds,{padding:[24,24]});setTimeout(()=>map.invalidateSize(),50)}
 const fuList=l=>l.length?`<table class="stack"><tbody>${l.sort((a,b)=>a.due.localeCompare(b.due)).map(f=>`<tr><td><span class="tag ${f.done?'g':f.due<today?'r':f.due===today?'y':''}">${f.done?'Done':f.due<today?'Overdue':f.due===today?'Today':f.due}</span></td><td><b>${esc(f.type)}</b> · <a href="${esc(pagePath('leads',f.lead))}" data-open="${esc(f.lead)}">${esc(L(f.lead)?.school)}</a><br>${esc(f.note)}${f.out?`<br><span class="sub">Outcome: ${esc(f.out)}</span>`:''}</td><td class="sub">${esc(uName(f.by))}</td><td>${f.done||me().role==='School'?'':`<button class="ghost sm" data-done="${f.id}">Mark done</button>`}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Nothing here</p>';
 
 /* ---- shared lead filters (Leads views and Reports) ---- */
@@ -586,9 +589,9 @@ function loadTracker(force){if(!online||!S||me().role==='School')return;
    if(!res.ok)throw new Error(j.error||`HTTP ${res.status}`);tData={...j,key};tError='';
    await tracker.resume(j.open.find(s=>s.userId===currentUserId)||null)}
   catch(error){tError=error instanceof Error?error.message:'Could not load tracking data'}
-  finally{tLoading=null;if(view==='tracker')render()}})();
+   finally{tLoading=null;if(view==='tracker'||view==='dash')render();if(view==='dash')setTimeout(renderTrackerMap,0)}})();
  return tLoading}
-setInterval(()=>{if(view==='tracker'&&['live','log'].includes(trackUi.tab)&&document.visibilityState==='visible'){loadTracker(true);for(const s of tSessions())if(!s.endedAt&&tPoints[s.id]&&tPoints[s.id]!=='loading')loadPoints(s.id,true)}},30000);
+setInterval(()=>{if((view==='tracker'&&['live','log'].includes(trackUi.tab)||view==='dash')&&document.visibilityState==='visible'){loadTracker(true);for(const s of tSessions())if(!s.endedAt&&tPoints[s.id]&&tPoints[s.id]!=='loading')loadPoints(s.id,true)}},30000);
 function loadPoints(id,force){if(tPoints[id]&&!force)return;if(!force)tPoints[id]='loading';
  fetch(`/api/tracker?session=${encodeURIComponent(id)}`).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||`HTTP ${r.status}`);tPoints[id]=j})
   .catch(error=>{tPoints[id]={error:error instanceof Error?error.message:'Could not load GPS points',points:[]}}).finally(()=>{if(view==='tracker')render()})}
@@ -596,6 +599,8 @@ function tSessions(){if(!tData)return [];const m=new Map();for(const s of [...tD
  const own=tracker.session;if(own&&tracker.status==='tracking')m.set(own.id,{...(m.get(own.id)||{}),...own});return [...m.values()]}
 const tUsers=()=>tData?.users||[{id:me().id,name:me().name,role:me().role}];
 const tName=id=>tUsers().find(u=>u.id===id)?.name||uName(id);
+let chatUser='';async function openChat(){const user=S.users.find(x=>x.id===chatUser);if(!user)return;$('chatTitle').textContent=`Chat with ${user.name}`;$('chatDlg').showModal();const r=await fetch(`/api/chat?user=${encodeURIComponent(chatUser)}`),j=await r.json().catch(()=>({}));$('chatMessages').innerHTML=(j.messages||[]).map(m=>`<div class="chat-message ${m.senderId===currentUserId?'mine':''}"><b>${esc(m.senderId===currentUserId?'You':user.name)}</b><br>${esc(m.body)}<small>${esc(tStamp(m.createdAt))}</small></div>`).join('')||'<p class="empty">No messages yet.</p>'}
+$('chatClose').addEventListener('click',()=>$('chatDlg').close());$('chatForm').addEventListener('submit',async e=>{e.preventDefault();const text=$('chatText').value.trim();if(!text)return;const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user:chatUser,body:text})});if(r.ok){$('chatText').value='';await openChat()}});
 const teamView=()=>tUsers().length>1;
 const userSel=(id,value,label,everyone)=>`<label>${label}<select id="${id}">${everyone?`<option value="">Everyone</option>`:''}${tUsers().map(u=>`<option value="${esc(u.id)}"${u.id===value?' selected':''}>${esc(u.name)}</option>`).join('')}</select></label>`;
 
@@ -1182,6 +1187,7 @@ document.addEventListener('click',async e=>{
   if(e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return; // let the browser open a new tab or window
   e.preventDefault();if(a.dataset.v)go(a.dataset.v);else go(view,a.dataset.open||null);return}
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.chatUser){chatUser=d.chatUser;await openChat();return}
  if(d.logout){try{const r=await fetch('/api/login',{method:'DELETE'});if(!r.ok){sync('Could not log out. Please try again.');return}location.reload()}catch(error){sync(error instanceof Error?`Could not log out: ${error.message}`:'Could not log out. Please try again.')}return}
  if('trkIn' in d){tracker.punchIn().then(()=>loadTracker(true));return}if('trkOut' in d){tracker.punchOut().then(()=>loadTracker(true));return}
  if('trkElsewhere' in d){if(confirm('Stop the tracking session that is running on your other device?'))tracker.endElsewhere().then(()=>loadTracker(true));return}
@@ -1302,7 +1308,13 @@ function start(d){S=d&&d.v===3?d:SEED();
  if(isSuperAdmin())ensurePricingSetup(S);
  fillMe();if(d?.me)$('me').value=d.me;if(d?.view)view=d.view;render()}
 /* ---- server sync (Cloudflare D1) ---- */
-let rev=0,timer=null,last='',online=false,saving=null,saveAgain=false,retryTimer=null,retryDelay=2000,serverFailures=0;
+let rev=0,timer=null,last='',online=false,saving=null,saveAgain=false,retryTimer=null,retryDelay=2000,serverFailures=0,locationReady=false,locationCheck=null;
+async function requireLocationPermission(){
+ if(locationReady)return true;if(!navigator.geolocation){$('locationGateError').textContent='This device or browser does not provide location access.';$('locationGate').showModal();return false}
+ if(locationCheck)return locationCheck;
+ locationCheck=new Promise(resolve=>{const fail=()=>{$('locationGateError').textContent='Location permission is required. Enable it in your browser or device settings, then try again.';$('locationGate').showModal();resolve(false)};navigator.geolocation.getCurrentPosition(position=>{locationReady=true;window.crmLocation={lat:position.coords.latitude,lon:position.coords.longitude,accuracy:position.coords.accuracy};$('locationGate').close();resolve(true)},fail,{enableHighAccuracy:true,maximumAge:0,timeout:15000})}).finally(()=>{locationCheck=null});return locationCheck;
+}
+async function locationGateRetry(){locationReady=false;if(await requireLocationPermission())await load()}
 const sync=t=>window.crmUI.update({syncText:t});
 async function load(notice){online=true;const r=await fetch('/api/state');if(r.status===401){$('login').showModal();return}
  if(r.status===403){$('login').showModal();$('lerr').textContent='This account is inactive or unavailable. Contact your administrator.';return}
@@ -1314,6 +1326,7 @@ async function load(notice){online=true;const r=await fetch('/api/state');if(r.s
  if(pr.status===403){$('login').showModal();$('lerr').textContent='This account is inactive or unavailable. Contact your administrator.';return}
  if(!pr.ok)throw new Error(`Could not load profile (${pr.status})`);
  profile=await pr.json();profileMessage='';
+ if(!(await requireLocationPermission()))return;
  const profileUser=S.users.find(x=>x.id===profile.userId);if(profileUser){profileUser.name=profile.name;profileUser.phone=profile.phone;profileUser.email=profile.email}
  if(profile.userId==='u1'||profile.permissions?.team||ADMIN_SCOPED_PARTNER.includes(profile.role)){
   const ar=await fetch('/api/accounts');if(!ar.ok)throw new Error(`Could not load team accounts (${ar.status})`);const accountInfo=await ar.json();accounts=accountInfo.accounts||[];teamSchools=accountInfo.schools||[];
@@ -1361,6 +1374,8 @@ $('forceForm').addEventListener('submit',async e=>{e.preventDefault();$('forceEr
  if(!r.ok){$('forceError').textContent=body.error||'Password could not be changed.';return}
  $('forcePassword').close();location.reload();
  }catch(error){$('forceError').textContent=error instanceof Error?error.message:'Password could not be changed.'}});
+$('locationGateForm').addEventListener('submit',async e=>{e.preventDefault();await locationGateRetry()});
+$('locationLogout').addEventListener('click',async()=>{await fetch('/api/login',{method:'DELETE'});$('locationGate').close();location.reload()});
 $('showSignup').addEventListener('click',()=>{$('login').close();$('signupDlg').showModal()});
 $('closeSignup').addEventListener('click',()=>{$('signupDlg').close();$('login').showModal()});
 $('showReset').addEventListener('click',()=>{$('login').close();$('resetDlg').showModal()});
