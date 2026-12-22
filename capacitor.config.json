@@ -1,0 +1,12 @@
+{
+  "appId": "com.spectropy.crm",
+  "appName": "SPECTROPY CRM",
+  "webDir": "dist",
+  "server": {
+    "url": "https://spectropy-crm.pages.dev",
+    "cleartext": false
+  },
+  "android": {
+    "useLegacyBridge": true
+  }
+}

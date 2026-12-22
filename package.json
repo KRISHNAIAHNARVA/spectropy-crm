@@ -6,9 +6,16 @@
     "dev:api": "wrangler pages dev dist --port 8788",
     "build": "vite build",
     "db:local": "wrangler d1 migrations apply spectropy-crm-db --local",
-    "db:remote": "wrangler d1 migrations apply spectropy-crm-db --remote"
+    "db:remote": "wrangler d1 migrations apply spectropy-crm-db --remote",
+    "android:sync": "vite build && cap sync android",
+    "android:release": "vite build && cap sync android && cd android && gradlew.bat assembleRelease bundleRelease"
   },
   "dependencies": {
+    "@capacitor-community/background-geolocation": "^2.0.1",
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/cli": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/local-notifications": "^9.0.1",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"
   },

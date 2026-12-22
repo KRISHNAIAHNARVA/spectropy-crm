@@ -5,6 +5,8 @@ import { calculateQuote, isProgramService, packageServiceText, programServiceCha
 import { calculateIncentiveTranches, normalizedReleaseShares } from './incentives.mjs';
 import { DATE_PRESETS, DIMENSIONS, FILTER_DIMENSIONS, GRADES, MEASURES, currentQuote, datePresetRange, describeFilters, emptyFilters, filterLeads, filterOptions, groupLeads, inDateRange, leadGrades, leadPrograms, measureValue, pivotLeads, quotedStudents, summarize } from './lead-report.mjs';
 import { xlsxBytes } from './xlsx.mjs';
+import { distanceSeries, movingAverage, periodKey, periodLabel, routeMapUrl, sessionMs, summarizeSessions, trend } from './field-tracker.mjs';
+import { createTracker } from './tracker-client.js';
 {
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -101,7 +103,7 @@ const SEED=()=>({v:3,
  log:[]});
 let S,view='dash',open=null,q='',currentUserId='u1',accounts=[],teamSchools=[],profile={email:'',name:'',phone:'',avatarDataUrl:''},profileMessage='';
 /* ---- pages: every menu item has its own address; navigation renders in place without reloading ---- */
-const ROUTES={dash:'/dashboard',leads:'/leads',fu:'/follow-ups',inv:'/invoices',quotes:'/quotations',earn:'/incentives',rep:'/reports',log:'/activity-log',cat:'/catalog',part:'/partners',team:'/team',pteam:'/my-sales-team',profile:'/profile'};
+const ROUTES={dash:'/dashboard',leads:'/leads',fu:'/follow-ups',tracker:'/live-tracker',inv:'/invoices',quotes:'/quotations',earn:'/incentives',rep:'/reports',log:'/activity-log',cat:'/catalog',part:'/partners',team:'/team',pteam:'/my-sales-team',profile:'/profile'};
 const pagePath=(v,o)=>o?`/leads/${encodeURIComponent(o)}`:ROUTES[v]||ROUTES.dash;
 function readRoute(){
  const path=location.pathname.replace(/\/+$/,'')||'/',lead=path.match(/^\/leads\/([^/]+)$/);
@@ -196,7 +198,7 @@ const nextRelease=()=>{const d=new Date();if(d.getDate()>S.releaseDay)d.setMonth
 /* ---- visibility ---- */
 function myLeads(){const u=me();if(u.role==='School')return S.leads.filter(l=>l.id===u.lead);if(can('allLeads'))return S.leads;return S.leads.filter(l=>l.to===u.id||l.by===u.id)}
 function tabs(){const u=me();if(u.role==='School')return[['dash','Overview'],['quotes','Quotations'],['inv','Invoices'],['fu','Follow-ups']];
- const t=[['dash','Dashboard'],['leads','Leads'],['fu','Follow-ups']];
+ const t=[['dash','Dashboard'],['leads','Leads'],['fu','Follow-ups'],['tracker','Live Tracker']];
  if(can('invoices')||can('allLeads'))t.push(['inv','Invoices']);
  if(u.rate||(can('team')&&can('allLeads'))||isPartnerManager())t.push(['earn',isPartnerManager()?'Team commission & incentives':isPartner(u)?'My commission':can('team')?'Incentives & commission':'My incentive']);
  if(can('reports'))t.push(['rep','Reports'],['log','Activity log']);
@@ -232,10 +234,11 @@ V.dash=()=>{const u=me(),ls=myLeads().filter(l=>u.role==='School'||isLeadActive(
  const due=fu.filter(f=>f.due<=today),od=fu.filter(f=>f.due<today),open_=ls.filter(l=>!['Won','Lost'].includes(l.stage));
  const won=ls.filter(l=>l.stage==='Won'),wonV=won.reduce((a,l)=>a+contract(l.id),0),col=won.reduce((a,l)=>a+collected(l.id),0);
  const e=earnings(u.id),earned=e.filter(x=>x.ok).reduce((a,b)=>a+b.amt,0);
- return `<div class="bar2"><h2>${due.length?`${due.length} follow-up${due.length>1?'s':''} due today${od.length?`, ${od.length} overdue`:''}`:'No follow-ups due today'}</h2>${can('addLeads')?'<button class="hot" data-add="lead">+ Add lead</button>':''}</div>
+ return `<div class="bar2"><h2>${due.length?`${due.length} follow-up${due.length>1?'s':''} due today${od.length?`, ${od.length} overdue`:''}`:'No follow-ups due today'}</h2><div>${trackerDashButton()} ${can('addLeads')?'<button class="hot" data-add="lead">+ Add lead</button>':''}${tracker.native?'':' <a class="ghost" href="/downloads/spectropy-crm.apk" download>Android app (APK)</a>'}</div></div>
  <div class="kpis">${kpi(open_.length,'open opportunities')}${kpi(won.length,'opportunities won')}${kpi(inr(wonV),'contract value won')}${kpi(inr(col),'fees collected')}${u.rate?kpi(inr(earned),isPartner(u)?'commission earned':'incentive earned',1):kpi(inr(wonV-col),'still to collect',1)}</div>
  <div class="row2"><div class="panel"><h3>Today's follow-ups</h3>${fuList(due)}</div>
  <div class="panel"><h3>Leads by stage</h3>${bars(STAGES.map(s=>[s,ls.filter(l=>l.stage===s).length]))}</div></div>`};
+const trackerDashButton=()=>tracker.status==='tracking'?`<a class="ghost" href="${ROUTES.tracker}" data-v="tracker"><span class="tag g">● Tracking</span> ${kmText(tSessions().filter(s=>s.userId===currentUserId&&(s.day===today||!s.endedAt)).reduce((a,s)=>a+Number(s.distanceM||0),0))} today</a>`:online&&me().role!=='School'?'<button class="ghost" data-trk-in>Punch in</button>':'';
 const fuList=l=>l.length?`<table class="stack"><tbody>${l.sort((a,b)=>a.due.localeCompare(b.due)).map(f=>`<tr><td><span class="tag ${f.done?'g':f.due<today?'r':f.due===today?'y':''}">${f.done?'Done':f.due<today?'Overdue':f.due===today?'Today':f.due}</span></td><td><b>${esc(f.type)}</b> · <a href="${esc(pagePath('leads',f.lead))}" data-open="${esc(f.lead)}">${esc(L(f.lead)?.school)}</a><br>${esc(f.note)}${f.out?`<br><span class="sub">Outcome: ${esc(f.out)}</span>`:''}</td><td class="sub">${esc(uName(f.by))}</td><td>${f.done||me().role==='School'?'':`<button class="ghost sm" data-done="${f.id}">Mark done</button>`}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Nothing here</p>';
 
 /* ---- shared lead filters (Leads views and Reports) ---- */
@@ -410,8 +413,8 @@ if(!MATRIX_DIMS.includes(reportUi.row))reportUi.row='owner';
 if(!MATRIX_DIMS.includes(reportUi.col))reportUi.col='stage';
 if(!MEASURES[reportUi.measure])reportUi.measure='count';
 const cellValue=c=>c&&typeof c==='object'?c.v:c;
-const fmtValue=(v,f)=>v==null||v===''?'':f==='inr'?inr(v):f==='pct'?(Number(v)*100).toFixed(1)+'%':f==='int'?Number(v).toLocaleString('en-IN'):esc(v);
-const isNum=f=>f==='int'||f==='inr'||f==='pct';
+const fmtValue=(v,f)=>v==null||v===''?'':f==='km'?Number(v).toFixed(2)+' km':f==='inr'?inr(v):f==='pct'?(Number(v)*100).toFixed(1)+'%':f==='int'?Number(v).toLocaleString('en-IN'):esc(v);
+const isNum=f=>f==='int'||f==='inr'||f==='pct'||f==='km';
 function tableHtml(m){const cls=i=>{const [,f,o]=m.columns[i],c=[isNum(f)?'n':'',o?.print===false?'np':''].filter(Boolean).join(' ');return c?` class="${c}"`:''};
  const cell=(c,i,tag='td')=>{const [label,f]=m.columns[i];return `<${tag}${cls(i)}${tag==='td'?` data-l="${esc(label)}"`:''}>${c&&typeof c==='object'&&c.html!=null?c.html:fmtValue(cellValue(c),f)}</${tag}>`};
  return `<div class="panel report-block"><h3>${esc(m.title)}</h3>${m.note?`<p class="sub">${esc(m.note)}</p>`:''}<div class="scroll"><table class="stack report-table"><thead><tr>${m.columns.map(([l],i)=>`<th${cls(i)}>${esc(l)}</th>`).join('')}</tr></thead><tbody>${m.rows.length?m.rows.map(r=>`<tr>${r.map((c,i)=>cell(c,i)).join('')}</tr>`).join(''):`<tr><td colspan="${m.columns.length}" class="empty">${esc(m.empty||'No data for these filters')}</td></tr>`}</tbody>${m.total&&m.rows.length?`<tfoot><tr>${m.total.map((c,i)=>cell(c,i,'th')).join('')}</tr></tfoot>`:''}</table></div></div>`}
@@ -419,7 +422,7 @@ function sheetFromModel(m,name,filters=[]){
  const rows=[[{v:m.title,s:'title'}],['SPECTROPY CRM · generated '+nowTs()],...filters.map(([k,v])=>[k,v])];
  if(m.note)rows.push([m.note]);rows.push([]);const header=rows.length;
  rows.push(m.columns.map(([l])=>l),...m.rows.map(r=>r.map(c=>c&&typeof c==='object'&&c.f?{v:c.v,s:c.f==='text'?'default':c.f}:cellValue(c))));
- if(m.total&&m.rows.length)rows.push(m.total.map((c,i)=>{const v=cellValue(c),f=m.columns[i][1];return {v,s:typeof v!=='number'?'bold':f==='inr'?'inrBold':f==='pct'?'pct':'intBold'}}));
+ if(m.total&&m.rows.length)rows.push(m.total.map((c,i)=>{const v=cellValue(c),f=m.columns[i][1];return {v,s:typeof v!=='number'?'bold':f==='km'?'kmBold':f==='inr'?'inrBold':f==='pct'?'pct':'intBold'}}));
  return {name:name||m.sheet||m.title,header,rows,filterTo:header+m.rows.length,formats:m.columns.map(([,f])=>f)}}
 function downloadXlsx(sheets,filename){
  try{const blob=new Blob([xlsxBytes(sheets)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),url=URL.createObjectURL(blob),a=document.createElement('a');
@@ -555,6 +558,150 @@ function printReport(all){printAll=all;render();
 V.log=()=>{const fu=$('flu')?.value||'';const l=S.log.filter(x=>!fu||x.u===fu);
  return `<div class="bar2"><h2>Activity log</h2><select id="flu" style="width:auto" aria-label="Filter by user"><option value="">Everyone</option>${S.users.map(u=>`<option value="${u.id}"${u.id===fu?' selected':''}>${esc(u.name)}</option>`).join('')}</select></div>
  <div class="scroll"><table class="stack"><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead><tbody>${l.map(x=>`<tr><td style="white-space:nowrap">${esc(x.ts)}</td><td>${esc(uName(x.u))}</td><td>${esc(x.a)}</td></tr>`).join('')||'<tr><td colspan="3" class="empty">No activity yet. Every change anyone makes is recorded here.</td></tr>'}</tbody></table></div>`};
+
+/* ---- Live Tracker: field staff Punch in → Punch out GPS distance, live status, route log and trend reports ---- */
+const tracker=createTracker({onChange:()=>{if(S&&(view==='tracker'||view==='dash'))render()}});
+if(tracker.native)document.querySelector('.apk-links')?.remove();
+const TRACK_TABS=[['live','Live status'],['log','Route & GPS log'],['day','Day-wise'],['week','Weekly'],['month','Monthly']];
+const TRACK_PERIOD={day:'day',week:'week',month:'month'},PERIOD_WORD={day:'day',week:'week',month:'month'};
+const TRACK_PRESETS=DATE_PRESETS.filter(([k])=>k!=='all');
+let trackUi=readPref('trackerView',{tab:'live',preset:'30d',from:'',to:'',user:'',logUser:'',logDay:''});
+if(!TRACK_TABS.some(([k])=>k===trackUi.tab))trackUi.tab='live';
+if(!TRACK_PRESETS.some(([k])=>k===trackUi.preset))trackUi.preset='30d';
+let tData=null,tLoading=null,tError='',tPoints={};
+const kmOf=m=>Number(m||0)/1000;
+const kmText=m=>kmOf(m).toFixed(2)+' km';
+const hm=ms=>{const m=Math.round((ms||0)/60000);return `${Math.floor(m/60)}h ${pad(m%60)}m`};
+const tTime=iso=>iso?new Date(iso).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'—';
+const tStamp=iso=>iso?`${ds(new Date(iso))} ${tTime(iso)}`:'';
+const ago=iso=>{if(!iso)return 'no GPS fix yet';const s=Math.max(0,(Date.now()-Date.parse(iso))/1000);return s<90?'just now':s<3600?`${Math.round(s/60)} min ago`:s<86400?`${Math.round(s/3600)} h ago`:tStamp(iso)};
+const mapLink=(lat,lon,label='Map')=>lat==null?'—':`<a href="https://www.google.com/maps/search/?api=1&query=${lat},${lon}" target="_blank" rel="noopener">${label}</a>`;
+function trackRange(){const r=trackUi.preset==='custom'?{from:trackUi.from,to:trackUi.to}:datePresetRange(trackUi.preset,today);
+ let from=r.from||day(-29),to=r.to&&r.to<today?r.to:today;if(from>to)from=to;if((Date.parse(to)-Date.parse(from))/864e5>399)from=ds(new Date(Date.parse(to)-399*864e5));return {from,to}}
+/* Loads sessions for the report range (and the last week for live status); resumes this device's open session. */
+function loadTracker(force){if(!online||!S||me().role==='School')return;
+ const r=trackRange(),from=[r.from,day(-6),trackUi.logDay&&trackUi.logDay>=day(-399)?trackUi.logDay:today].sort()[0],key=`${from}|${today}`;
+ if(tLoading||(!force&&tData?.key===key))return tLoading;
+ tLoading=(async()=>{try{const res=await fetch(`/api/tracker?from=${from}&to=${today}`),j=await res.json().catch(()=>({}));
+   if(!res.ok)throw new Error(j.error||`HTTP ${res.status}`);tData={...j,key};tError='';
+   await tracker.resume(j.open.find(s=>s.userId===currentUserId)||null)}
+  catch(error){tError=error instanceof Error?error.message:'Could not load tracking data'}
+  finally{tLoading=null;if(view==='tracker')render()}})();
+ return tLoading}
+setInterval(()=>{if(view==='tracker'&&['live','log'].includes(trackUi.tab)&&document.visibilityState==='visible'){loadTracker(true);for(const s of tSessions())if(!s.endedAt&&tPoints[s.id]&&tPoints[s.id]!=='loading')loadPoints(s.id,true)}},30000);
+function loadPoints(id,force){if(tPoints[id]&&!force)return;if(!force)tPoints[id]='loading';
+ fetch(`/api/tracker?session=${encodeURIComponent(id)}`).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||`HTTP ${r.status}`);tPoints[id]=j})
+  .catch(error=>{tPoints[id]={error:error instanceof Error?error.message:'Could not load GPS points',points:[]}}).finally(()=>{if(view==='tracker')render()})}
+function tSessions(){if(!tData)return [];const m=new Map();for(const s of [...tData.sessions,...tData.open])m.set(s.id,s);
+ const own=tracker.session;if(own&&tracker.status==='tracking')m.set(own.id,{...(m.get(own.id)||{}),...own});return [...m.values()]}
+const tUsers=()=>tData?.users||[{id:me().id,name:me().name,role:me().role}];
+const tName=id=>tUsers().find(u=>u.id===id)?.name||uName(id);
+const teamView=()=>tUsers().length>1;
+const userSel=(id,value,label,everyone)=>`<label>${label}<select id="${id}">${everyone?`<option value="">Everyone</option>`:''}${tUsers().map(u=>`<option value="${esc(u.id)}"${u.id===value?' selected':''}>${esc(u.name)}</option>`).join('')}</select></label>`;
+
+/* Route sketch: GPS points projected onto an SVG with start/end markers and a scale bar. */
+function routeSvg(points,live){if(points.length<2)return '<p class="empty">Not enough GPS points to draw a route yet.</p>';
+ const lat0=points.reduce((a,p)=>a+p.lat,0)/points.length,k=Math.cos(lat0*Math.PI/180),xs=points.map(p=>p.lon*k),ys=points.map(p=>-p.lat);
+ const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys),W=720,H=340,P=28;
+ const sc=Math.min((W-2*P)/Math.max(maxX-minX,1e-5),(H-2*P)/Math.max(maxY-minY,1e-5)),ox=(W-(maxX-minX)*sc)/2,oy=(H-(maxY-minY)*sc)/2;
+ const X=i=>(ox+(xs[i]-minX)*sc).toFixed(1),Y=i=>(oy+(ys[i]-minY)*sc).toFixed(1),last=points.length-1;
+ const mpp=111320/sc,nice=[50,100,200,500,1000,2000,5000,10000,20000,50000,100000].find(n=>n/mpp>=90)||100000,bar=nice/mpp;
+ const step=Math.max(1,Math.ceil(points.length/250));
+ const hits=points.map((p,i)=>i%step&&i!==last?'':`<circle cx="${X(i)}" cy="${Y(i)}" r="7" class="trk-hit"><title>${esc(tTime(p.ts))} · ${(kmOf(p.cumM)).toFixed(2)} km so far${p.accuracy!=null?` · ±${Math.round(p.accuracy)} m`:''}</title></circle>`).join('');
+ return `<svg class="trk-route" viewBox="0 0 ${W} ${H}" role="img" aria-label="Route with ${points.length} GPS points"><rect width="${W}" height="${H}" rx="12" class="trk-route-bg"/>
+ <polyline points="${points.map((_,i)=>`${X(i)},${Y(i)}`).join(' ')}" class="trk-path"/>${hits}
+ <circle cx="${X(0)}" cy="${Y(0)}" r="7" class="trk-start"/><text x="${+X(0)+10}" y="${+Y(0)-8}" class="trk-label">Start ${esc(tTime(points[0].ts))}</text>
+ <circle cx="${X(last)}" cy="${Y(last)}" r="7" class="trk-end${live?' live':''}"/><text x="${+X(last)+10}" y="${+Y(last)+18}" class="trk-label">${live?'Now':'End'} ${esc(tTime(points[last].ts))}</text>
+ <g transform="translate(${W-P-bar},${H-16})"><path d="M0 -5V0H${bar.toFixed(1)}V-5" class="trk-scale"/><text x="${(bar/2).toFixed(1)}" y="-8" text-anchor="middle" class="trk-label">${nice>=1000?nice/1000+' km':nice+' m'}</text></g></svg>`}
+
+/* Trend chart: distance per period (columns), moving average (line) and least-squares trend (dashed). */
+function trendChart(series,period){if(!series.length)return '<p class="empty">No periods in this range.</p>';
+ const vals=series.map(s=>s.km),win=period==='day'?7:3,ma=movingAverage(vals,win),tr=trend(vals),n=series.length;
+ const W=720,H=260,L=44,R=12,T=14,B=30,pw=W-L-R,ph=H-T-B,top=Math.max(1,...vals,...ma,...tr.line);
+ const mag=10**Math.floor(Math.log10(top/4)),stepY=[1,2,5,10].map(x=>x*mag).find(x=>x*4>=top)||mag*10,maxY=stepY*Math.ceil(top/stepY);
+ const bw=pw/n,x=i=>L+i*bw,y=v=>T+ph-(Math.max(0,v)/maxY)*ph,colW=Math.max(1,bw-2);
+ const grid=Array.from({length:Math.round(maxY/stepY)+1},(_,i)=>i*stepY).map(v=>`<line x1="${L}" x2="${W-R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="trk-grid"/><text x="${L-6}" y="${(y(v)+4).toFixed(1)}" text-anchor="end" class="trk-axis">${+v.toFixed(1)}</text>`).join('');
+ const every=Math.max(1,Math.ceil(n/8)),xl=series.map((s,i)=>i%every?'':`<text x="${(x(i)+bw/2).toFixed(1)}" y="${H-10}" text-anchor="middle" class="trk-axis">${esc(period==='month'?periodLabel(s.key,'month').replace(' 20',' ’'):periodLabel(s.key,'day').slice(0,-5))}</text>`).join('');
+ const col=series.map((s,i)=>{const h=Math.max(0,T+ph-y(s.km)),r=Math.min(4,colW/2,h);return h?`<path d="M${(x(i)+1).toFixed(1)} ${T+ph}V${(y(s.km)+r).toFixed(1)}q0 -${r} ${r} -${r}h${(colW-2*r).toFixed(1)}q${r} 0 ${r} ${r}V${T+ph}Z" class="trk-col"/>`:''}).join('');
+ const line=(v,cls)=>`<polyline points="${v.map((a,i)=>`${(x(i)+bw/2).toFixed(1)},${y(a).toFixed(1)}`).join(' ')}" class="${cls}"/>`;
+ const hit=series.map((s,i)=>`<rect x="${x(i).toFixed(1)}" y="${T}" width="${bw.toFixed(1)}" height="${ph}" class="trk-hitcol"><title>${esc(periodLabel(s.key,period))}: ${s.km.toFixed(2)} km · ${win}-${PERIOD_WORD[period]} average ${ma[i].toFixed(2)} km</title></rect>`).join('');
+ const legend=`<div class="trk-legend"><span><i class="sw col"></i>Distance (km)</span>${n>1?`<span><i class="sw ma"></i>${win}-${PERIOD_WORD[period]} moving average</span><span><i class="sw tr"></i>Trend line</span>`:''}</div>`;
+ return `${legend}<svg class="trk-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Distance per ${PERIOD_WORD[period]}">${grid}${col}${n>1?line(ma,'trk-ma')+line(tr.line,'trk-tr'):''}${xl}${hit}</svg>`}
+function trendText(series,period){const t=trend(series.map(s=>s.km)),w=PERIOD_WORD[period],arrow=t.direction==='up'?'▲':t.direction==='down'?'▼':'▬';
+ const partial=series.length&&periodKey(today,period)===series.at(-1).key;
+ return `<p class="trk-trend ${t.direction}"><b>${arrow} Trend ${t.direction==='flat'?'steady':t.direction==='up'?'rising':'falling'}</b> · ${t.slope>=0?'+':''}${t.slope.toFixed(2)} km per ${w}${t.change!=null&&series.length>1?` · latest ${w} vs previous: ${t.change>=0?'+':''}${(t.change*100).toFixed(1)}%${partial?` (this ${w} is still in progress)`:''}`:''}</p>`}
+
+function trackFiltered(){const r=trackRange(),uid=teamView()?trackUi.user:me().id;
+ return {...r,sessions:tSessions().filter(s=>s.day>=r.from&&s.day<=r.to&&(!uid||s.userId===uid))}}
+function periodModel(sessions,period){const rows=summarizeSessions(sessions,period),dayCols=period==='day',w=PERIOD_WORD[period];
+ const columns=[[period==='day'?'Date':period==='week'?'Week (Mon–Sun)':'Month','text'],['Employee','text'],['Days worked','int'],['Sessions','int'],
+  ...(dayCols?[['First punch in','text'],['Last punch out','text']]:[]),['Active time','text'],['Distance','km'],['Avg per day','km'],['GPS points','int']];
+ const sum=k=>rows.reduce((a,r)=>a+r[k],0),days=sum('days');
+ return {title:`${period==='day'?'Day-wise':period==='week'?'Weekly':'Monthly'} distance report`,sheet:period==='day'?'Day-wise':period==='week'?'Weekly':'Monthly',columns,
+  rows:rows.map(r=>[periodLabel(r.key,period),tName(r.user),r.days,r.sessions,...(dayCols?[tTime(r.firstIn),r.open?'Active':tTime(r.lastOut)]:[]),hm(r.ms),kmOf(r.meters),r.days?kmOf(r.meters)/r.days:0,r.points]),
+  total:['Total','',days,sum('sessions'),...(dayCols?['','']:[]),hm(sum('ms')),kmOf(sum('meters')),days?kmOf(sum('meters'))/days:0,sum('points')],
+  empty:`No tracking in this range. Distance appears here after a Punch in.`,note:`One row per ${w} and employee. Distance counts GPS movement between Punch in and Punch out.`}}
+function employeeModel(sessions,from,to){const by=new Map();for(const s of sessions){if(!by.has(s.userId))by.set(s.userId,[]);by.get(s.userId).push(s)}
+ const rows=[...by].map(([uid,list])=>{const d=summarizeSessions(list,'day'),meters=d.reduce((a,r)=>a+r.meters,0),t=trend(distanceSeries(list,'day',from,to).map(s=>s.km));
+  return [tName(uid),d.length,kmOf(meters),d.length?kmOf(meters)/d.length:0,hm(d.reduce((a,r)=>a+r.ms,0)),d[0]?.key||'',`${t.direction==='up'?'▲ rising':t.direction==='down'?'▼ falling':'▬ steady'} (${t.slope>=0?'+':''}${t.slope.toFixed(2)} km/day)`]}).sort((a,b)=>b[2]-a[2]);
+ return {title:'Employee summary',sheet:'Employees',columns:[['Employee','text'],['Days worked','int'],['Distance','km'],['Avg per day','km'],['Active time','text'],['Last tracked day','text'],['Daily trend','text']],rows,empty:'No tracking in this range.'}}
+
+function trackerMine(){const t=tracker,mine=tSessions().filter(s=>s.userId===currentUserId&&(s.day===today||!s.endedAt)),meters=mine.reduce((a,s)=>a+Number(s.distanceM||0),0);
+ const first=mine.map(s=>s.startedAt).sort()[0],ms=mine.reduce((a,s)=>a+sessionMs(s),0),queued=t.queue.points.length,fix=t.lastFix;
+ const btn=t.status==='tracking'?'<button class="hot" data-trk-out>Punch out</button>':t.status==='starting'?'<button class="hot" disabled>Starting…</button>':t.status==='stopping'?'<button class="hot" disabled>Punching out…</button>':t.status==='elsewhere'?'<button class="ghost" data-trk-elsewhere>Stop tracking on the other device</button>':'<button class="hot" data-trk-in>Punch in &amp; start tracking</button>';
+ const state=t.status==='tracking'?'<span class="tag g">● Tracking</span>':t.status==='elsewhere'?'<span class="tag y">Tracking on another device</span>':'<span class="tag">Not tracking</span>';
+ const how=t.native?'Tracking continues with the screen off or the app in the background. A “SPECTROPY Live Tracker” notification stays visible until you punch out.'
+  :'In a web browser, GPS runs only while this page stays open with the screen on. For all-day tracking in your pocket, install the <a href="/downloads/spectropy-crm.apk" download>Android app</a>.';
+ return `<div class="panel trk-me"><div class="trk-me-head"><div><h3>My field day ${state}</h3><p class="sub">${how}</p></div>${online?btn:'<button class="hot" disabled>Sign in to track</button>'}</div>
+ <div class="kpis">${kpi(kmText(meters),'distance today',1)}${kpi(hm(ms),'active time today')}${kpi(first?tTime(first):'—','first punch in')}${kpi(fix?`±${Math.round(fix.accuracy||0)} m`:'—',fix?`GPS fix ${ago(fix.ts)}`:'GPS accuracy')}</div>
+ ${queued?`<p class="sub">${queued} GPS point${queued===1?'':'s'} waiting to upload.</p>`:''}${t.message?`<p class="trk-msg" role="status">${esc(t.message)}</p>`:''}</div>`}
+function trackerLive(){const all=tSessions(),rows=tUsers().map(u=>{const list=all.filter(s=>s.userId===u.id&&(s.day===today||!s.endedAt)).sort((a,b)=>a.startedAt.localeCompare(b.startedAt)),open=list.find(s=>!s.endedAt),lastS=list.at(-1);
+  return {u,list,open,meters:list.reduce((a,s)=>a+Number(s.distanceM||0),0),ms:list.reduce((a,s)=>a+sessionMs(s),0),first:list[0]?.startedAt,lastOut:open?'':lastS?.endedAt,seen:lastS?.lastSeenAt||lastS?.lastTs,lat:lastS?.lastLat,lon:lastS?.lastLon}})
+  .sort((a,b)=>(!!b.open-!!a.open)||b.meters-a.meters||a.u.name.localeCompare(b.u.name));
+ const active=rows.filter(r=>r.open).length,total=rows.reduce((a,r)=>a+r.meters,0);
+ const team=teamView()?`<div class="kpis">${kpi(active,'tracking now',1)}${kpi(rows.filter(r=>r.list.length).length,'punched in today')}${kpi(kmText(total),'team distance today')}${kpi(rows.filter(r=>r.u.active&&!r.list.length).length,'not punched in today')}</div>
+ <div class="panel"><h3>Team today <span class="muted">· refreshes every 30 seconds</span></h3><div class="scroll"><table class="stack"><thead><tr><th>Employee</th><th>Status</th><th>Punch in</th><th>Punch out</th><th class="n">Active time</th><th class="n">Distance</th><th>Last location</th><th></th></tr></thead><tbody>
+ ${rows.map(r=>`<tr><td>${esc(r.u.name)}</td><td>${r.open?`<span class="tag g">● Tracking</span> <span class="muted">${esc(ago(r.seen))}</span>`:r.list.length?'<span class="tag">Punched out</span>':'<span class="tag r">Not punched in</span>'}</td><td>${tTime(r.first)}</td><td>${r.open?'—':tTime(r.lastOut)}</td><td class="n">${r.list.length?hm(r.ms):'—'}</td><td class="n">${r.list.length?kmText(r.meters):'—'}</td><td>${mapLink(r.lat,r.lon,'Open map')}</td>
+ <td class="act">${r.list.length?`<button class="ghost sm" data-trk-route="${esc(r.u.id)}|${today}">Route</button>`:''}${r.open&&tData?.canEndOthers&&r.u.id!==currentUserId?` <button class="ghost sm" data-trk-end="${esc(r.open.id)}">End session</button>`:''}</td></tr>`).join('')}</tbody></table></div></div>`:'';
+ const mineToday=all.filter(s=>s.userId===currentUserId&&s.day===today);
+ return `${trackerMine()}${team}${!teamView()&&mineToday.length?`<div class="panel"><h3>Today's sessions</h3>${sessionTable(mineToday)}<p><button class="ghost sm" data-trk-route="${esc(currentUserId)}|${today}">View today's route</button></p></div>`:''}`}
+const sessionTable=list=>`<div class="scroll"><table class="stack"><thead><tr><th>Punch in</th><th>Punch out</th><th class="n">Active time</th><th class="n">Distance</th><th class="n">GPS points</th><th>Device</th><th>Note</th></tr></thead><tbody>${list.map(s=>`<tr><td>${tStamp(s.startedAt)}</td><td>${s.endedAt?tStamp(s.endedAt):'<span class="tag g">Active</span>'}</td><td class="n">${hm(sessionMs(s))}</td><td class="n">${kmText(s.distanceM)}</td><td class="n">${s.pointCount||0}</td><td>${s.source==='android'?'Android app':'Web browser'}</td><td>${esc(s.endReason||'')}</td></tr>`).join('')}</tbody></table></div>`;
+function trackerLog(){const uid=teamView()?(trackUi.logUser||currentUserId):currentUserId,dayKey=trackUi.logDay||today,list=tSessions().filter(s=>s.userId===uid&&s.day===dayKey).sort((a,b)=>a.startedAt.localeCompare(b.startedAt));
+ for(const s of list)loadPoints(s.id);
+ const meters=list.reduce((a,s)=>a+Number(s.distanceM||0),0);
+ const controls=`<div class="filter-row trk-controls">${teamView()?userSel('trkLogUser',uid,'Employee'):''}<label>Date<input type="date" id="trkLogDay" value="${esc(dayKey)}" max="${today}" min="${day(-399)}"></label>${list.length?'<button class="ghost" data-trk-export="log">Excel (this day’s GPS log)</button>':''}</div>`;
+ if(!list.length)return `${controls}<div class="panel"><p class="empty">${esc(tName(uid))} has no tracking on ${esc(dayKey)}.</p></div>`;
+ const blocks=list.map((s,i)=>{const pd=tPoints[s.id],pts=pd&&pd!=='loading'?pd.points:[];
+  const table=pd==='loading'||!pd?'<p class="sub">Loading GPS points…</p>':pd.error?`<p class="trk-msg">${esc(pd.error)}</p>`:`<details class="trk-log"${list.length===1?' open':''}><summary>GPS distance log · ${pts.length} point${pts.length===1?'':'s'}${pd.truncated?' (first 6,000 shown)':''}</summary><div class="scroll trk-log-table"><table class="stack"><thead><tr><th>#</th><th>Time</th><th>Location</th><th class="n">Accuracy</th><th class="n">Speed</th><th class="n">Segment</th><th class="n">Cumulative</th></tr></thead><tbody>${pts.map((p,k)=>`<tr><td>${k+1}</td><td>${esc(tTime(p.ts))}:${pad(new Date(p.ts).getSeconds())}</td><td>${mapLink(p.lat,p.lon,`${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`)}</td><td class="n">${p.accuracy!=null?`±${Math.round(p.accuracy)} m`:'—'}</td><td class="n">${p.speed!=null?`${(p.speed*3.6).toFixed(1)} km/h`:'—'}</td><td class="n">${Math.round(p.segmentM)} m</td><td class="n">${kmText(p.cumM)}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">No GPS points recorded in this session.</td></tr>'}</tbody></table></div></details>`;
+  const url=routeMapUrl(pts);
+  return `<div class="panel"><div class="trk-me-head"><div><h3>Session ${i+1}: ${esc(tTime(s.startedAt))} – ${s.endedAt?esc(tTime(s.endedAt)):'now'} · ${kmText(s.distanceM)}</h3><p class="sub">${hm(sessionMs(s))} active · ${s.pointCount||0} GPS points · ${s.source==='android'?'Android app':'Web browser'}${s.endReason?` · ${esc(s.endReason)}`:''}</p></div>${url?`<a class="ghost" href="${esc(url)}" target="_blank" rel="noopener">Open route in Google Maps</a>`:''}</div>${pd&&pd!=='loading'&&!pd.error?routeSvg(pts,!s.endedAt):''}${table}</div>`}).join('');
+ return `${controls}<div class="kpis">${kpi(kmText(meters),`${esc(tName(uid))} · ${esc(dayKey)}`,1)}${kpi(tTime(list[0].startedAt),'first punch in')}${kpi(list.some(s=>!s.endedAt)?'Active':tTime(list.at(-1).endedAt),'last punch out')}${kpi(hm(list.reduce((a,s)=>a+sessionMs(s),0)),'active time')}</div>${blocks}`}
+function trackerReport(period){const f=trackFiltered(),series=distanceSeries(f.sessions,period,f.from,f.to),days=summarizeSessions(f.sessions,'day'),meters=days.reduce((a,r)=>a+r.meters,0),w=PERIOD_WORD[period];
+ const controls=`<div class="filter-row trk-controls">${teamView()?userSel('trkUser',trackUi.user,'Employee',true):''}<label>Date range<select id="trkPreset">${TRACK_PRESETS.map(([k,l])=>`<option value="${k}"${k===trackUi.preset?' selected':''}>${esc(l)}</option>`).join('')}</select></label>${trackUi.preset==='custom'?`<label>From<input type="date" id="trkFrom" value="${esc(f.from)}" max="${today}"></label><label>To<input type="date" id="trkTo" value="${esc(f.to)}" max="${today}"></label>`:''}</div>`;
+ const model=periodModel(f.sessions,period);
+ return `${controls}<div class="print-head"><h1>SPECTROPY CRM · Field travel report</h1><p>${esc(f.from)} to ${esc(f.to)} · ${esc(trackUi.user?tName(trackUi.user):teamView()?'All employees':me().name)} · generated ${esc(nowTs())}</p></div>
+ <div class="kpis">${kpi(kmText(meters),`distance ${f.from===f.to?'on '+f.from:`${f.from} to ${f.to}`}`,1)}${kpi(days.length?kmText(meters/days.length):'—','average per working day')}${kpi(days.length,'working days (per employee)')}${kpi(hm(days.reduce((a,r)=>a+r.ms,0)),'active time')}</div>
+ <div class="panel"><h3>Distance per ${w} and trend</h3>${trendText(series,period)}${trendChart(series,period)}</div>
+ ${tableHtml(model)}${teamView()&&!trackUi.user?tableHtml(employeeModel(f.sessions,f.from,f.to)):''}`}
+V.tracker=()=>{const u=me();if(u.role==='School')return '<p class="empty">Live Tracker is for field staff.</p>';
+ if(online&&!tData&&!tError)loadTracker();
+ const body=!online?trackerMine()+'<div class="panel"><p class="empty">Tracking data is stored online. Sign in to the live CRM to use Live Tracker.</p></div>':tError&&!tData?`<div class="panel"><p class="trk-msg">Could not load Live Tracker: ${esc(tError)}</p><button class="ghost" data-trk-reload>Try again</button></div>`:!tData?trackerMine()+'<p class="sub">Loading tracking data…</p>':
+  trackUi.tab==='live'?trackerLive():trackUi.tab==='log'?trackerLog():trackerReport(TRACK_PERIOD[trackUi.tab]);
+ const reportTab=!!TRACK_PERIOD[trackUi.tab];
+ return `<div class="bar2 report-head"><div><h2>Live Tracker</h2><p class="sub">Field travel from the first Punch in of the day to the last Punch out: live position, GPS distance log, and day-wise, weekly and monthly trends.</p></div>${reportTab&&tData?'<div class="report-actions"><button class="ghost" data-trk-export="xlsx">Excel (day, week, month)</button><button class="ghost" data-trk-print>PDF / print</button></div>':''}</div>
+ <div class="report-tabs" role="group" aria-label="Live Tracker views">${TRACK_TABS.map(([k,l])=>`<button type="button" data-trk-tab="${k}" aria-pressed="${k===trackUi.tab}">${esc(l)}</button>`).join('')}</div>${tError&&tData?`<p class="trk-msg">Latest refresh failed: ${esc(tError)}</p>`:''}<div class="trk">${body}</div>`};
+function exportTrackerXlsx(){const f=trackFiltered(),filters=[['Date range',`${f.from} to ${f.to}`],['Employee',trackUi.user?tName(trackUi.user):teamView()?'All employees':me().name]];
+ const sheets=['day','week','month'].map(p=>sheetFromModel(periodModel(f.sessions,p),null,filters));
+ const trendModel=p=>{const s=distanceSeries(f.sessions,p,f.from,f.to),ma=movingAverage(s.map(x=>x.km),p==='day'?7:3),t=trend(s.map(x=>x.km));
+  return {title:`Distance trend per ${PERIOD_WORD[p]}`,sheet:`Trend by ${PERIOD_WORD[p]}`,columns:[['Period','text'],['Distance','km'],['Moving average','km'],['Trend line','km']],rows:s.map((x,i)=>[periodLabel(x.key,p),x.km,ma[i],t.line[i]]),note:`Trend: ${t.slope>=0?'+':''}${t.slope.toFixed(2)} km per ${PERIOD_WORD[p]}`}};
+ sheets.push(...['day','week','month'].map(p=>sheetFromModel(trendModel(p),null,filters)));
+ if(teamView())sheets.push(sheetFromModel(employeeModel(f.sessions,f.from,f.to),null,filters));
+ downloadXlsx(sheets,`spectropy-field-travel-${f.from}-${f.to}.xlsx`)}
+function exportTrackerLog(){const uid=teamView()?(trackUi.logUser||currentUserId):currentUserId,dayKey=trackUi.logDay||today,list=tSessions().filter(s=>s.userId===uid&&s.day===dayKey).sort((a,b)=>a.startedAt.localeCompare(b.startedAt));
+ const rows=[];list.forEach((s,i)=>{const pd=tPoints[s.id];for(const p of pd&&pd!=='loading'?pd.points:[])rows.push([i+1,tStamp(p.ts)+':'+pad(new Date(p.ts).getSeconds()),p.lat,p.lon,p.accuracy??'',p.speed!=null?Math.round(p.speed*36)/10:'',Math.round(p.segmentM),kmOf(p.cumM)])});
+ const model={title:`GPS distance log · ${tName(uid)} · ${dayKey}`,sheet:'GPS log',columns:[['Session','int'],['Time','text'],['Latitude','text'],['Longitude','text'],['Accuracy (m)','int'],['Speed (km/h)','text'],['Segment (m)','int'],['Cumulative','km']],rows};
+ const sessions={title:'Sessions',sheet:'Sessions',columns:[['Session','int'],['Punch in','text'],['Punch out','text'],['Active time','text'],['Distance','km'],['GPS points','int'],['Note','text']],rows:list.map((s,i)=>[i+1,tStamp(s.startedAt),s.endedAt?tStamp(s.endedAt):'Active',hm(sessionMs(s)),kmOf(s.distanceM),s.pointCount||0,s.endReason||''])};
+ downloadXlsx([sheetFromModel(sessions),sheetFromModel(model)],`spectropy-gps-log-${tName(uid).replace(/[^\w-]+/g,'-')}-${dayKey}.xlsx`)}
 
 V.cat=()=>{const subjects=S.subjects||DEFAULT_SUBJECTS,root=isSuperAdmin();
  const productRows=S.products.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${esc(p.grades||'—')}</td>${subjects.map((subject,index)=>`<td class="n">${root?`<input type="number" min="0" step="0.01" style="width:105px" data-pr="${esc(p.id)}|${index}" value="${p.subjectPrices?.[subject]??''}" aria-label="${esc(subject)} price per student">`:p.subjectPrices?.[subject]==null?'Not configured':inr(p.subjectPrices[subject])}</td>`).join('')}<td><input type="checkbox" data-pa="${esc(p.id)}" ${p.active?'checked':''} aria-label="Active ${esc(p.name)}"></td><td><div class="contact-actions"><button class="ghost sm" data-edit-prod="${esc(p.id)}">Edit</button><button class="ghost sm" data-delete-prod="${esc(p.id)}">Delete</button></div></td></tr>`).join('');
@@ -1036,6 +1183,13 @@ document.addEventListener('click',async e=>{
   e.preventDefault();if(a.dataset.v)go(a.dataset.v);else go(view,a.dataset.open||null);return}
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.logout){try{const r=await fetch('/api/login',{method:'DELETE'});if(!r.ok){sync('Could not log out. Please try again.');return}location.reload()}catch(error){sync(error instanceof Error?`Could not log out: ${error.message}`:'Could not log out. Please try again.')}return}
+ if('trkIn' in d){tracker.punchIn().then(()=>loadTracker(true));return}if('trkOut' in d){tracker.punchOut().then(()=>loadTracker(true));return}
+ if('trkElsewhere' in d){if(confirm('Stop the tracking session that is running on your other device?'))tracker.endElsewhere().then(()=>loadTracker(true));return}
+ if(d.trkEnd){if(confirm('End this employee’s tracking session at their last GPS fix?'))fetch('/api/tracker',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'stop',session:d.trkEnd})}).then(async r=>{if(!r.ok)sync((await r.json().catch(()=>({}))).error||'Could not end the session.');loadTracker(true)});return}
+ if(d.trkTab){trackUi.tab=d.trkTab;writePref('trackerView',trackUi);loadTracker();return render()}
+ if(d.trkRoute){const[uid,dk]=d.trkRoute.split('|');Object.assign(trackUi,{tab:'log',logUser:uid,logDay:dk});writePref('trackerView',trackUi);loadTracker();return render()}
+ if(d.trkExport==='xlsx'){exportTrackerXlsx();return}if(d.trkExport==='log'){exportTrackerLog();return}
+ if('trkPrint' in d){window.print();return}if('trkReload' in d){tError='';loadTracker(true);return render()}
  if(b.id==='getVisitLocation'){const status=$('visitLocationStatus');status.textContent='Requesting current location…';if(!navigator.geolocation){status.textContent='Location is not available on this device.';return}navigator.geolocation.getCurrentPosition(position=>{const form=$('frm');form.elements.latitude.value=position.coords.latitude;form.elements.longitude.value=position.coords.longitude;form.elements.accuracy.value=position.coords.accuracy;status.textContent=`Location captured (accuracy ±${Math.round(position.coords.accuracy)} m)`},()=>{status.textContent='Could not capture current location. Allow location access and try again.'},{enableHighAccuracy:true,maximumAge:0,timeout:15000});return}
  if(b.id==='credentialClose')return $('credentialDlg').close();
  if(d.copyTemp){try{await navigator.clipboard.writeText($('oneTimePassword').value);sync('Temporary password copied. Share it through a secure channel only.')}catch(error){sync(error instanceof Error?`Could not copy password: ${error.message}`:'Could not copy password. Select and copy it manually.')}return}
@@ -1080,6 +1234,7 @@ document.addEventListener('click',async e=>{
 document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
  if(t.id==='leadCsv'){handleLeadCsv(t);return}
  if(t.id==='flu')render();
+ if(['trkUser','trkPreset','trkFrom','trkTo','trkLogUser','trkLogDay'].includes(t.id)){const k={trkUser:'user',trkPreset:'preset',trkFrom:'from',trkTo:'to',trkLogUser:'logUser',trkLogDay:'logDay'}[t.id];trackUi[k]=t.value;if(t.id==='trkPreset'&&t.value==='custom'){trackUi.from||=day(-29);trackUi.to||=today}if((t.id==='trkFrom'||t.id==='trkTo')&&trackUi.from>trackUi.to)[trackUi.from,trackUi.to]=[trackUi.to,trackUi.from];writePref('trackerView',trackUi);loadTracker();return render()}
  if(d.mf){const[scope,dim]=d.mf.split('|'),list=FILTERS[scope][dim];FILTERS[scope][dim]=t.checked?[...new Set([...list,t.value])]:list.filter(v=>v!==t.value);return render()}
  if(d.fp){const f=FILTERS[d.fp];f.preset=t.value;if(t.value!=='custom')Object.assign(f,datePresetRange(t.value,today));return render()}
  if(d.fd){const[scope,k]=d.fd.split('|');FILTERS[scope][k]=t.value;FILTERS[scope].preset='custom';return render()}
@@ -1163,7 +1318,7 @@ async function load(notice){online=true;const r=await fetch('/api/state');if(r.s
  if(profile.userId==='u1'||profile.permissions?.team||ADMIN_SCOPED_PARTNER.includes(profile.role)){
   const ar=await fetch('/api/accounts');if(!ar.ok)throw new Error(`Could not load team accounts (${ar.status})`);const accountInfo=await ar.json();accounts=accountInfo.accounts||[];teamSchools=accountInfo.schools||[];
  }else{accounts=[];teamSchools=[]}
- fillMe();render();sync(notice||'Saved · all changes are stored online')}
+ fillMe();render();sync(notice||'Saved · all changes are stored online');loadTracker(true)}
 const hasUnsavedChanges=()=>online&&!!S&&JSON.stringify(S)!==last;
 /* Saves run one at a time: overlapping PUTs with the same rev would conflict with each other. */
 function save(){clearTimeout(timer);

@@ -1,22 +1,22 @@
 /* Minimal styled .xlsx writer (no dependencies). A workbook is a list of sheets:
    { name, rows: [[cell, ...], ...], header: index of the column-header row (optional),
      filterTo: index of the last row inside the auto-filter (optional; defaults to the last row),
-     formats: per-column format for data rows: 'text' | 'int' | 'inr' | 'pct' | 'date' }
+     formats: per-column format for data rows: 'text' | 'int' | 'inr' | 'pct' | 'km' | 'date' }
    A cell is a string, a number, or { v, s } where s is one of the styles below.
    Rows above `header` are treated as title/notes rows; the first one is set as a title. */
 
-const STYLE = { default: 0, header: 1, inr: 2, pct: 3, int: 4, title: 5, bold: 6, inrBold: 7, intBold: 8 };
+const STYLE = { default: 0, header: 1, inr: 2, pct: 3, int: 4, title: 5, bold: 6, inrBold: 7, intBold: 8, km: 9, kmBold: 10 };
 
 const STYLES_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-  '<numFmts count="3"><numFmt numFmtId="164" formatCode="&quot;₹&quot;#,##0"/><numFmt numFmtId="165" formatCode="0.0%"/><numFmt numFmtId="166" formatCode="#,##0"/></numFmts>' +
+  '<numFmts count="4"><numFmt numFmtId="164" formatCode="&quot;₹&quot;#,##0"/><numFmt numFmtId="165" formatCode="0.0%"/><numFmt numFmtId="166" formatCode="#,##0"/><numFmt numFmtId="167" formatCode="#,##0.00"/></numFmts>' +
   '<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>' +
   '<font><b/><sz val="14"/><color rgb="FF142B63"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
   '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
   '<fill><patternFill patternType="solid"><fgColor rgb="FF142B63"/><bgColor indexed="64"/></patternFill></fill></fills>' +
   '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
   '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-  '<cellXfs count="9">' +
+  '<cellXfs count="11">' +
   '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
   '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"><alignment wrapText="1" vertical="center"/></xf>' +
   '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
@@ -26,6 +26,8 @@ const STYLES_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
   '<xf numFmtId="164" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/>' +
   '<xf numFmtId="166" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/>' +
+  '<xf numFmtId="167" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+  '<xf numFmtId="167" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/>' +
   '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 
 const xml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]))
@@ -52,7 +54,7 @@ function cellStyle(cell, rowIndex, columnIndex, sheet) {
   if (rowIndex === 0 && header > 0) return STYLE.title;
   if (rowIndex < header || typeof cell !== 'number') return 0;
   const format = sheet.formats?.[columnIndex];
-  return format === 'inr' ? STYLE.inr : format === 'pct' ? STYLE.pct : format === 'int' ? STYLE.int : 0;
+  return format === 'inr' ? STYLE.inr : format === 'pct' ? STYLE.pct : format === 'int' ? STYLE.int : format === 'km' ? STYLE.km : 0;
 }
 
 function sheetXml(sheet) {

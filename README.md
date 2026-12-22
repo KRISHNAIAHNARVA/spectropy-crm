@@ -9,21 +9,28 @@ Follow the [GitHub and Cloudflare deployment guide](./DEPLOYMENT_GUIDE.md) step 
 - functions/api/accounts.js . team account creation and password resets
 - functions/api/password.js . enforces temporary-password changes
 - functions/api/state.js ... role-scoped CRM data in D1 (with conflict check)
+- functions/api/tracker.js . Live Tracker: Punch in / GPS points / Punch out and tracking reports
 - functions/_state_access.js . lead visibility and write permissions
 - functions/_middleware.js . authenticates API requests and enforces password resets
 - functions/_auth.js ........ Super Admin bootstrap and temporary passwords
 - migrations/0001_init.sql . initial D1 tables
 - migrations/0002_superadmin_profile.sql . Super Admin profile table
 - migrations/0003_user_accounts.sql . individual login accounts
+- migrations/0004_field_tracker.sql . Live Tracker sessions and GPS points
+- android/ ................. Capacitor Android app (loads the live site; background GPS for Live Tracker)
 - wrangler.toml ............ Cloudflare Pages and D1 configuration
 - .dev.vars.example ........ rename to .dev.vars for local testing
 
 Leads open in a Table view (sortable, optionally grouped) or a Kanban view grouped by stage, sales staff & admin, state, district, city, programme, grade, source and more; drag cards between stage or staff columns to move or reassign them. Leads and Reports share multi-select filters (stage, staff, state, district, city, programme, grade, source, lead type, added by, team type), date presets including the April–March financial year, and active/inactive status.
 
 Reports has ten views — Overview, Pipeline by stage, Sales team, State & district, Programmes & grades, Sources & trends, Follow-ups, Collections, a custom Matrix (any rows × columns × measure) and the Lead list. "Excel (all reports)" downloads a formatted workbook with one sheet per table and the active filters on every sheet; "PDF" prints the current report or all reports in landscape. A lead's programmes and grades come from its current quotation, or from the optional "programmes and grades of interest" on the lead form before it is quoted (logic in `src/lead-report.mjs`, Excel writer in `src/xlsx.mjs`). Lead records include one-tap call, WhatsApp, and SMS links.
+**Live Tracker** (menu item, `/live-tracker`) records field travel from the first Punch in of the day to the last Punch out. Each GPS fix is uploaded in batches (queued offline on the phone), and the server computes distance from them (`src/field-tracker.mjs`): fixes worse than ±100 m, moves under 20 m (GPS drift) and jumps faster than 200 km/h are ignored. Views: Live status (who is tracking now, last location, today's distance; managers can end a forgotten session), Route & GPS log (route sketch, Google Maps link and every point with segment and cumulative distance), and Day-wise, Weekly and Monthly reports with a trend chart (columns, moving average, least-squares trend line), Excel and PDF. Staff see only themselves; Admins with team or all-leads rights see their team; channel partners and distributors see their own sales staff. A session left open is closed at its last GPS fix when the person next punches in. In a web browser GPS runs only while the page is open; the Android app keeps tracking in the background with a visible notification.
+
 Desktop navigation uses a left dock; on mobile it opens from the three-line button. Profile, due follow-ups, eligible incentives/commissions, and logout are grouped in the top-right menu.
 
 Commands: npm ci · npm run db:local · npm run build · npm run dev:api · npm run dev
+
+Android app: `capacitor.config.json` sets `server.url` to the live site (`https://spectropy-crm.pages.dev`; change it if the site uses another address, then rebuild). Build with `npm run android:release` (needs JDK 21 and the Android SDK, platform 37; set `sdk.dir` in `android/local.properties`). Release signing reads `android/keystore.properties`, which is never committed; keep the keystore and its passwords backed up, because app updates must be signed with the same key. Copy the APK and AAB to `public/downloads/` before deploying so the sign-in page's download links work.
 
 For local development, build once with `npm run build`, start `npm run dev:api` in one terminal, and start `npm run dev` in a second terminal. Open `http://127.0.0.1:5173`; Vite proxies `/api` requests to Wrangler on port `8788`.
 

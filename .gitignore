@@ -2,3 +2,8 @@ node_modules/
 .wrangler/
 dist/
 .dev.vars
+.android-tools/
+android/keystore.properties
+*.jks
+*.keystore
+release/

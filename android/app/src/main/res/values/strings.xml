@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SPECTROPY CRM</string>
+    <string name="title_activity_main">SPECTROPY CRM</string>
+    <string name="package_name">com.spectropy.crm</string>
+    <string name="custom_url_scheme">com.spectropy.crm</string>
+</resources>
