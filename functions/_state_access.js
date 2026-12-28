@@ -1,4 +1,4 @@
-import { isProgramService, packageSnapshot, programServiceCharges } from '../src/quotation-pricing.mjs';
+import { isProgramService, packageSnapshot, programServiceCharges, quoteEditable } from '../src/quotation-pricing.mjs';
 
 const clone = value => JSON.parse(JSON.stringify(value));
 const periodKey = value => typeof value === 'string' ? value.trim().toLowerCase().replace(/\s+/g, ' ') : '';
@@ -170,7 +170,7 @@ export function mergeUserState(existing, incoming, actor) {
   const catalogKeys = ['products', 'services', 'tiers', 'specials', 'sched', 'rel', 'releaseDay'];
   const protectedKeys = [
     ...(!has(actor, 'catalog') ? catalogKeys : []),
-    ...(!isSuperAdmin(actor) ? ['subjects', 'subjectGroups', 'packages'] : []),
+    ...(!isSuperAdmin(actor) ? ['subjects', 'subjectGroups', 'packages', 'company'] : []),
     ...(!userManager ? ['users'] : []),
     ...(!teamManager && !partnerManager ? ['released'] : [])
   ];
@@ -285,6 +285,9 @@ export function mergeUserState(existing, incoming, actor) {
     services = serviceResult.value;
   }
 
+  if (isSuperAdmin(actor) && incoming.company !== undefined && !validCompany(incoming.company))
+    return denied('Enter valid company details for quotations');
+
   let packages = existing.packages;
   if (isSuperAdmin(actor) && incoming.packages !== undefined) {
     if (!Array.isArray(incoming.packages) || incoming.packages.length > 200)
@@ -309,7 +312,9 @@ export function mergeUserState(existing, incoming, actor) {
     const quoteResult = mergeVisibleItems(existing.quotes, incoming.quotes,
       new Set(base.quotes.map(item => item.id)),
       item => leadIds.has(item.lead) && validQuoteCreate(item, incoming, leadIds),
-      (before, after) => before.lead === after.lead && validQuoteStatusChange(before, after));
+      (before, after) => before.lead === after.lead && (validQuoteStatusChange(before, after, actor) ||
+        (quoteEditable(before) && before.ver === after.ver && validQuoteCreate(after, incoming, leadIds))),
+      quoteEditable);
     if (quoteResult.error) return quoteResult;
     quotes = quoteResult.value;
   } else if (!same(base.quotes, incoming.quotes)) return denied('You do not have permission to change quotations');
@@ -363,6 +368,7 @@ export function mergeUserState(existing, incoming, actor) {
       ...(isSuperAdmin(actor) ? {
         subjects: incoming.subjects ?? existing.subjects,
         subjectGroups: incoming.subjectGroups ?? existing.subjectGroups,
+        ...(incoming.company !== undefined ? { company: incoming.company } : {}),
         ...(packages !== undefined ? { packages } : {})
       } : {}),
       ...(userManager ? { users } : {}),
@@ -563,6 +569,17 @@ function validatePartnerReleases(before, after, teamIds, leadIds) {
   return null;
 }
 
+/* Company details printed on quotations. validDays 0 leaves the validity date out. */
+function validCompany(company) {
+  const limits = { address: 240, phone: 60, email: 120, gstin: 20, terms: 1500 };
+  return !!company && typeof company === 'object' && !Array.isArray(company) &&
+    Object.keys(company).every(key => key === 'validDays' || key in limits) &&
+    Object.entries(limits).every(([key, max]) => company[key] == null ||
+      (typeof company[key] === 'string' && company[key].length <= max)) &&
+    (company.validDays == null ||
+      (Number.isInteger(company.validDays) && company.validDays >= 0 && company.validDays <= 365));
+}
+
 function validQuoteCreate(quote, state, leadIds) {
   if (!quote || typeof quote.id !== 'string' || !leadIds.has(quote.lead) ||
       !Number.isInteger(quote.ver) || quote.ver < 1 ||
@@ -647,12 +664,12 @@ function validQuoteCreate(quote, state, leadIds) {
   return quote.status === expectedStatus;
 }
 
-function validQuoteStatusChange(before, after) {
+function validQuoteStatusChange(before, after, actor) {
   const original = { ...before }, updated = { ...after };
   delete original.status;
   delete updated.status;
   if (!same(original, updated)) return false;
-  return (before.status === 'Pending approval' && after.status === 'Approved') ||
+  return (before.status === 'Pending approval' && after.status === 'Approved' && has(actor, 'approve')) ||
     (['Draft', 'Approved'].includes(before.status) && after.status === 'Accepted') ||
     (before.status === 'Accepted' && after.status === 'Superseded');
 }

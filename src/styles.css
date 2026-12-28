@@ -169,7 +169,14 @@ dialog legend{padding:0 6px;color:var(--h1);font-weight:700}
 .check-grid{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}dialog label.check{display:inline-flex;gap:8px;align-items:center;min-height:32px;font-weight:500}.check-grid.grades label.check{min-width:3.2em}
 .qrow{display:grid;grid-template-columns:2fr 1.5fr .8fr .9fr auto;gap:8px;margin:8px 0;align-items:center}
 .quote-service{display:grid;grid-template-columns:1fr minmax(120px,180px);gap:10px;align-items:end;margin:8px 0}.quote-service>label:first-child{display:flex;gap:8px;align-items:center}
-.quote-summary.panel{background:var(--hs);box-shadow:none}
+.drawer.wide{width:min(1080px,100%)}
+.qb{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:20px;align-items:start}.qb-main{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}.qb-sum p>b,.qline>b{flex:none}
+.qb-parties{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}.qb-parties .person{padding:12px 14px;border-radius:16px;background:var(--hs)}
+.qb-step{padding:16px 18px;border:1px solid var(--line);border-radius:18px}.qb-step h4{margin:0 0 4px;color:var(--h1);font-size:16px}
+.qitem{padding:4px 0 10px;border-bottom:1px solid var(--line)}.qitem+button{margin-top:12px}.qline>span,.qb-sum p>span{min-width:0;overflow-wrap:anywhere}.qline{display:flex;justify-content:space-between;gap:12px}.qline>b{color:var(--ink);white-space:nowrap}
+.qb-side{position:sticky;top:76px;display:grid;gap:12px}.qb-sum{overflow:hidden;padding-bottom:10px;border:1px solid var(--line);border-radius:18px;background:#fff;box-shadow:0 10px 30px #1c3e6e0d}
+.qb-total{display:grid;margin-bottom:8px;padding:16px 18px;background:linear-gradient(120deg,var(--h1),var(--h2));color:#fff;font-size:14px}.qb-total strong{font-size:28px;line-height:1.2;letter-spacing:-.02em;overflow-wrap:anywhere}
+.qb-sum p{display:flex;justify-content:space-between;gap:12px;padding:5px 18px;font-size:14px}.qb-sum .less b{color:#0f6231;white-space:nowrap}.qb-sum .qb-note{margin:6px 14px 4px;padding:8px 12px;border-radius:10px;background:#fff0cf;color:#6b4200}
 
 /* filters, views and tabs */
 .filter-panel{display:grid;gap:12px;padding:16px 18px}
@@ -259,6 +266,8 @@ dialog .login-form{grid-template-columns:minmax(0,1fr);gap:16px}
 .trk-log summary{margin:8px 0;color:var(--h1);font-weight:600}.trk-log-table{max-height:420px;overflow:auto}
 
 @media(max-width:900px){.stem-art{right:-60px;opacity:.2}.sign-inner{gap:16px}.sign-welcome{min-height:460px;padding:32px}.profile-form{grid-template-columns:minmax(0,1fr)}.profile-form>*,.profile-form>div:first-child{grid-column:1;grid-row:auto}}
+@media(max-width:560px){#qbSvc .quote-service{display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:10px;align-items:end}#qbSvc .quote-service input:not([type=checkbox]){width:100%;min-width:0}}
+@media(max-width:860px){.qb{grid-template-columns:minmax(0,1fr)}.qb-side{position:static}}
 @media(max-width:760px){
   :root{--header-height:60px}header{gap:8px;padding-inline:14px}.brand-logo{height:42px}.brand-product{padding-left:9px;font-size:14px}.who-name{display:none}.action-toggle{gap:6px;padding:4px}
   /* menu at the foot of the screen: four pages and More, so every name can be read */

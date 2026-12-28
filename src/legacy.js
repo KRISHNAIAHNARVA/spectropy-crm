@@ -1,12 +1,13 @@
 
 import { leadContactMessage, normalizeLeadPhone } from './lead-contact.mjs';
 import { LEAD_CSV_TEMPLATE, prepareLeadImport } from './lead-import.mjs';
-import { calculateQuote, isProgramService, packageServiceText, programServiceCharges, snapshotBundleQuote } from './quotation-pricing.mjs';
+import { calculateQuote, isProgramService, packageServiceText, programServiceCharges, quoteEditable, snapshotBundleQuote } from './quotation-pricing.mjs';
 import { calculateIncentiveTranches, normalizedReleaseShares } from './incentives.mjs';
 import { DATE_PRESETS, DIMENSIONS, FILTER_DIMENSIONS, GRADES, MEASURES, currentQuote, datePresetRange, describeFilters, emptyFilters, filterLeads, filterOptions, groupLeads, inDateRange, leadGrades, leadPrograms, measureValue, pivotLeads, quotedStudents, summarize } from './lead-report.mjs';
 import { xlsxBytes } from './xlsx.mjs';
 import { distanceSeries, movingAverage, periodKey, periodLabel, routeMapUrl, sessionMs, summarizeSessions, trend } from './field-tracker.mjs';
 import { createTracker } from './tracker-client.js';
+import { fitQuotation, quotationHtml } from './quotation-print.mjs';
 import { avatar, icon, pageHead, statTile } from './theme.mjs';
 {
 const $=i=>document.getElementById(i);
@@ -350,26 +351,45 @@ function leadPage(l){if(!l){open=null;return V[view]()}
  <div class="panel"><div class="bar2" style="margin:0 0 8px"><h3>Quotations</h3>${can('quotes')&&!school&&active?'<button class="hot sm" data-add="quote">+ New quotation</button>':''}</div>${qTable(qs)}</div></div>
  ${inv.length?`<div class="panel"><h3>Invoices & collections</h3>${invTable(inv)}</div>`:''}`}
 const qStat=s=>`<span class="tag ${s==='Accepted'||s==='Approved'?'g':s==='Pending approval'?'y':''}">${s}</span>`;
+const nextQuoteVer=leadId=>Math.max(0,...S.quotes.filter(x=>x.lead===leadId).map(x=>Number(x.ver)||0))+1;
 function qTable(qs){if(!qs.length)return '<p class="empty">No quotation yet</p>';return qs.map((x,k)=>{const c=calcQ(x),leadActive=isLeadActive(L(x.lead));return `<details${k===qs.length-1?' open':''} class="panel" style="padding:10px;border:1px solid var(--line)"><summary><b>v${x.ver}</b> · ${x.date} · <b>${inr(c.total)}</b> · ${c.n} students · ${inr(c.per)}/student ${qStat(x.status)}</summary>
  <table style="margin-top:8px"><tbody>${c.lines.map(r=>`<tr><td>${esc(r[0])}</td><td class="sub">${esc(r[1])}</td><td class="n">${inr(r[2])}</td></tr>`).join('')}
  <tr><td colspan="2">Subtotal</td><td class="n">${inr(c.base)}</td></tr><tr><td colspan="2">Strength discount (${c.n} students → ${c.tier.pct}%)</td><td class="n">−${inr(c.d1)}</td></tr>${c.sp?`<tr><td colspan="2">${esc(c.sp.name)} (${c.sp.pct}%)</td><td class="n">−${inr(c.d2)}</td></tr>`:''} <tr><td colspan="2"><b>Total quotation</b></td><td class="n"><b>${inr(c.total)}</b></td></tr></tbody></table>
- <div class="f" style="margin-top:8px"><button class="ghost sm" data-quote-pdf="${esc(x.id)}">Print / Save PDF</button>${leadActive&&x.status==='Pending approval'&&can('approve')?`<button class="hot sm" data-qa="${x.id}">Approve discount</button>`:''}${leadActive&&['Draft','Approved'].includes(x.status)&&(me().role==='School'||can('quotes'))?`<button class="sm" data-qacc="${x.id}">Mark accepted by school</button>`:''}</div></details>`}).join('')}
+ <div class="f" style="margin-top:8px"><button class="ghost sm" data-quote-pdf="${esc(x.id)}">Print / Save PDF</button>${leadActive&&x.status==='Pending approval'&&can('approve')?`<button class="hot sm" data-qa="${x.id}">Approve discount</button>`:''}${leadActive&&['Draft','Approved'].includes(x.status)&&(me().role==='School'||can('quotes'))?`<button class="sm" data-qacc="${x.id}">Mark accepted by school</button>`:''}${me().role!=='School'&&can('quotes')?quoteEditable(x)?leadActive?`<button class="ghost sm" data-qedit="${esc(x.id)}">Edit</button><button class="ghost sm" data-qdel="${esc(x.id)}">Delete</button>`:'':`<span class="sub">${esc(x.status)} quotations cannot be edited or deleted.</span>`:''}</div></details>`}).join('')}
+/* The person signed in is the contact on the page. A school printing its own quotation gets its SPECTROPY contact instead. */
+function quoteContact(lead){const u=me(),owner=u.role==='School'?S.users.find(x=>x.id===lead.to):u;
+ return {name:owner?.name||'SPECTROPY',role:owner?(isSuperAdmin()&&owner===u?'SPECTROPY':(ROLES[owner.role]||owner.role).split(' (')[0]):'',phone:owner?.phone||'',email:owner===u?profile.email||'':owner?.email||''}}
+function openQuotation(quote,lead,preview=false){
+ const win=window.open('','_blank');
+ if(!win)return false;
+ win.document.open();
+ win.document.write(quotationHtml({quote,calc:calcQ(quote),lead:{school:lead.school,person:lead.person,role:lead.prole,phone:lead.phone,location:leadLocation(lead)},
+  staff:quoteContact(lead),company:S.company||{},schedule:S.sched||[],logo:`${location.origin}/spectropy-logo.png`,preview}));
+ win.document.close();
+ fitQuotation(win.document);
+ win.document.getElementById('closeQuote').addEventListener('click',()=>win.close());
+ win.document.getElementById('printQuote')?.addEventListener('click',()=>win.print());
+ win.focus();
+ /* Print once the logo is there; a slow connection does not hold it back for long. */
+ if(!preview)Promise.race([Promise.all([...win.document.images].map(image=>image.decode().catch(()=>{}))),new Promise(done=>setTimeout(done,3000))]).then(()=>{if(!win.closed)win.print()});
+ return true;
+}
 function printQuotePdf(id){
  const quote=S.quotes.find(item=>item.id===id),lead=quote&&L(quote.lead);
  if(!quote||!lead){sync('Quotation details could not be found.');return}
- const c=calcQ(quote),lineRows=c.lines.map(line=>`<tr><td>${esc(line[0])}</td><td>${esc(line[1])}</td><td class="amount">${inr(line[2])}</td></tr>`).join('');
- const win=window.open('','_blank');
- if(!win){sync('Allow pop-ups to print or save this quotation as a PDF.');return}
- win.document.open();
- win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>SPECTROPY Quotation · ${esc(lead.school)}</title><style>
- body{font:14px/1.5 "Segoe UI",system-ui,Arial,sans-serif;color:#12213b;margin:36px}header{display:flex;justify-content:space-between;align-items:start;border-bottom:3px solid #1d4ed8;padding-bottom:16px;margin-bottom:24px}h1{font-size:23px;margin:0;color:#12213b}h2{font-size:20px;margin:24px 0 8px}p{margin:4px 0}.muted{color:#52657d}.meta{display:grid;grid-template-columns:1fr 1fr;gap:8px 24px;padding:14px;background:#f5f8fd;border-radius:10px}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid #dce5f1}.amount{text-align:right;white-space:nowrap}.totals{margin:20px 0 0 auto;width:min(420px,100%)}.totals p{display:flex;justify-content:space-between;gap:20px;padding:4px 0}.grand{border-top:2px solid #12213b;margin-top:8px;padding-top:12px!important;font-weight:bold;font-size:18px}.offer{margin:22px 0;padding:16px;background:#e8effe;border-left:5px solid #1d4ed8;border-radius:8px}.offer strong{display:block;font-size:25px;color:#1d4ed8}.footer{margin-top:36px;padding-top:12px;border-top:1px solid #dce5f1;color:#52657d;font-size:12px}@media print{body{margin:16mm}header,.offer,.meta,table{break-inside:avoid}}
- </style></head><body><header><div><h1>SPECTROPY · PROGRAMME QUOTATION</h1><p class="muted">Bundle offer for ${esc(lead.school)}</p></div><div><b>Quotation v${quote.ver}</b><br>${esc(quote.date)}<br>Status: ${esc(quote.status)}</div></header>
- <section class="meta"><p><b>School</b><br>${esc(lead.school)}</p><p><b>Lead type</b><br>${esc(leadType(lead))}</p><p><b>Location</b><br>${esc(leadLocation(lead)||'—')}</p><p><b>Contact</b><br>${esc(lead.person||'—')} · ${esc(lead.phone||'—')}</p><p><b>Students in quotation</b><br>${c.n.toLocaleString('en-IN')}</p><p><b>Student strength</b><br>Updated from per-grade counts</p></section>
- <h2>Programme bundles and services</h2><table><thead><tr><th>Item</th><th>Calculation</th><th class="amount">Amount</th></tr></thead><tbody>${lineRows||'<tr><td colspan="3">No quotation items</td></tr>'}</tbody></table>
- <div class="totals"><p><span>Programme bundle subtotal</span><b>${inr(c.programBase-(c.packageBase||0))}</b></p>${c.packageBase?`<p><span>Bundle packages subtotal (all-inclusive)</span><b>${inr(c.packageBase)}</b></p>`:''}<p><span>Service visits subtotal</span><b>${inr(c.serviceBase)}</b></p><p><span>Strength discount · ${Number(c.tier.pct)||0}%</span><b>−${inr(c.d1)}</b></p>${c.sp?`<p><span>${esc(c.sp.name)} · ${Number(c.sp.pct)||0}%</span><b>−${inr(c.d2)}</b></p>`:''}<p class="grand"><span>Total quotation</span><span>${inr(c.total)}</span></p></div>
- <section class="offer"><p>FINAL BUNDLE OFFER · PER STUDENT</p><strong>${inr(c.per)} / student</strong><p class="muted">Includes selected subject groups and bundle packages, grade-wise student counts, selected service visits, and applicable discounts.</p></section>
- <p class="footer">This quotation is prepared for ${esc(lead.school)} by SPECTROPY. Student strength is the sum of the grade counts shown above. Prices are in Indian Rupees.</p></body></html>`);
- win.document.close();win.focus();setTimeout(()=>win.print(),250);
+ if(!openQuotation(quote,lead))sync('Allow pop-ups to print or save this quotation as a PDF.');
+}
+function deleteQuote(id){
+ const quote=S.quotes.find(item=>item.id===id),lead=quote&&L(quote.lead);if(!lead||!can('quotes'))return;
+ if(!quoteEditable(quote)){sync(`${quote.status} quotations cannot be deleted.`);return}
+ if(!window.confirm(`Permanently delete quotation v${quote.ver} for ${lead.school} (${inr(calcQ(quote).total)})?`))return;
+ S.quotes=S.quotes.filter(item=>item.id!==id);log(`Deleted quotation v${quote.ver} for ${lead.school}`);render();
+}
+function previewDraftQuote(){
+ const error=$('formError');error.textContent='';
+ try{const lead=L(open),snapshot=snapshotBundleQuote(qDraft,pricingCatalog());
+  if(!openQuotation({id:qEdit?.id||'preview',lead:lead.id,ver:qEdit?.ver||nextQuoteVer(lead.id),date:today,...snapshot,status:'Draft'},lead,true))error.textContent='Allow pop-ups to preview this quotation.'}
+ catch(problem){error.textContent=problem instanceof Error?problem.message:'Could not preview this quotation.'}
 }
 function invTable(inv){return `<div class="scroll"><table class="stack"><thead><tr><th>Invoice</th><th>School</th><th>Instalment</th><th class="n">Amount</th><th class="n">Paid</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>${inv.map(i=>{const p=invPaid(i),st=p>=i.amt?'Paid':i.due<today?'Overdue':'Due';return `<tr><td><b>${esc(i.no)}</b></td><td>${esc(L(i.lead)?.school)}</td><td>${esc(i.label)}</td><td class="n">${inr(i.amt)}</td><td class="n">${inr(p)}</td><td>${i.due}</td><td><span class="tag ${st==='Paid'?'g':st==='Overdue'?'r':'y'}">${st}</span></td><td>${p<i.amt&&can('invoices')?`<button class="ghost sm" data-pay="${i.id}">Record payment</button>`:''}</td></tr>`}).join('')}</tbody></table></div>`}
 V.quotes=()=>{const l=myLeads()[0];return `${head('Your quotations')}${qTable(S.quotes.filter(x=>x.lead===l.id))}`};
@@ -723,7 +743,7 @@ V.cat=()=>{const subjects=S.subjects||DEFAULT_SUBJECTS,root=isSuperAdmin();
  const productRows=S.products.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${esc(p.grades||'—')}</td>${subjects.map((subject,index)=>`<td class="n">${root?`<input type="number" min="0" step="0.01" style="width:105px" data-pr="${esc(p.id)}|${index}" value="${p.subjectPrices?.[subject]??''}" aria-label="${esc(subject)} price per student">`:p.subjectPrices?.[subject]==null?'Not configured':inr(p.subjectPrices[subject])}</td>`).join('')}<td><input type="checkbox" data-pa="${esc(p.id)}" ${p.active?'checked':''} aria-label="Active ${esc(p.name)}"></td><td><div class="contact-actions"><button class="ghost sm" data-edit-prod="${esc(p.id)}">Edit</button><button class="ghost sm" data-delete-prod="${esc(p.id)}">Delete</button></div></td></tr>`).join('');
  const groupSummary=(S.subjectGroups||[]).map(group=>`${esc(group.name)} (${group.subjects.map(esc).join(' + ')})`).join(' · ');
  return `${head('Catalog & pricing','Programmes, subjects, services, packages and discounts used in quotations.')}<p class="sub">Referenced programmes and services cannot be deleted. Deactivate them to remove them from new quotations; existing quotations retain their history.</p>
- ${root?`<div class="panel"><div class="bar2"><div><h3>Super Admin settings · Subjects & bundles</h3><p class="sub">${groupSummary||'No subject groups configured'}</p></div><button class="ghost sm" data-add="subjectConfig">Configure</button></div><p class="sub">Current subjects: ${(S.subjects||[]).map(esc).join(', ')||'Not configured'}</p></div>`:''}
+ ${root?`<div class="panel"><div class="bar2"><div><h3>Super Admin settings · Subjects & bundles</h3><p class="sub">${groupSummary||'No subject groups configured'}</p></div><button class="ghost sm" data-add="subjectConfig">Configure</button></div><p class="sub">Current subjects: ${(S.subjects||[]).map(esc).join(', ')||'Not configured'}</p></div><div class="panel"><div class="bar2" style="margin:0"><div><h3>Company details on quotations</h3><p class="sub">${S.company?esc([S.company.address,S.company.phone,S.company.email,S.company.gstin&&`GSTIN ${S.company.gstin}`,S.company.validDays&&`valid for ${S.company.validDays} days`].filter(Boolean).join(' · '))||'No details added yet':'Add the office address, phone, email, GSTIN, validity and terms printed on every quotation.'}</p></div><button class="ghost sm" data-add="company">${S.company?'Edit':'Add details'}</button></div></div>`:''}
  <div class="panel"><div class="bar2" style="margin:0 0 8px"><div><h3>Programmes</h3>${root?'<p class="sub">Set each programme’s price per student for every subject. Quote bundle prices are summed from the selected subject group.</p>':''}</div>${root?'<button class="hot sm" data-add="prod">+ Programme</button>':''}</div><div class="scroll"><table class="stack"><thead><tr><th>Programme</th><th>Grades</th>${subjects.map(subject=>`<th class="n">${esc(subject)} / student</th>`).join('')}<th>Active</th><th>Actions</th></tr></thead><tbody>${productRows||`<tr><td colspan="${subjects.length+4}" class="empty">No programmes configured</td></tr>`}</tbody></table></div></div>
  <div class="panel"><div class="bar2" style="margin:0 0 8px"><div><h3>Services</h3><p class="sub">Per-visit services are charged per school for the visits chosen in the quotation.${root?' Programme-priced services (for example Video Lectures or Digital Teaching Content) use a separate price for each programme, charged per student or per grade.':''}</p></div><button class="hot sm" data-add="svc">+ Service</button></div><div class="scroll"><table class="stack"><thead><tr><th>Service</th><th>Charged</th><th>Price</th><th>Active</th><th>Actions</th></tr></thead><tbody>${S.services.map(s=>`<tr><td><b>${esc(s.name)}</b></td><td>${esc(SERVICE_BASIS[s.basis]||SERVICE_BASIS.visit)}</td><td>${isProgramService(s)?serviceRateSummary(s):`<input type="number" min="0" step="0.01" style="width:110px" data-sc="${esc(s.id)}" value="${s.cost}" aria-label="Cost per visit for ${esc(s.name)}">`}</td><td><input type="checkbox" data-sa="${esc(s.id)}" ${s.on!==false?'checked':''} aria-label="${s.on===false?'Activate':'Deactivate'} ${esc(s.name)}"></td><td><div class="contact-actions"><button class="ghost sm" data-edit-svc="${esc(s.id)}">${isProgramService(s)&&root?'Edit / set prices':'Edit'}</button><button class="ghost sm" data-delete-svc="${esc(s.id)}">Delete</button></div></td></tr>`).join('')}</tbody></table></div></div>
  ${packagePanel(root)}
@@ -856,7 +876,7 @@ function setServiceBasisFields(){
 const COUNT_ATTRS='type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-digits';
 const fld=(n,l,t='text',x='')=>`<label${t==='textarea'?' class="full"':''}>${l}${t==='textarea'?`<textarea name="${n}" rows="2">${x}</textarea>`:t.startsWith('<')?t.replace('<select','<select name="'+n+'"'):t==='count'?`<input name="${n}" ${COUNT_ATTRS} value="${esc(x)}" placeholder="e.g. 450">`:`<input name="${n}" type="${t}" value="${esc(x)}"${t==='email'||(t==='text'&&['school','name','title','person','period'].includes(n))?' required':''}>`}</label>`;
 const opts=a=>'<select>'+a.map(o=>Array.isArray(o)?`<option value="${o[0]}">${esc(o[1])}</option>`:`<option>${esc(o)}</option>`).join('')+'</select>';
-let qDraft=null;
+let qDraft=null,qEdit=null; // qEdit: the saved quotation being changed, if any
 function partnerVisibilityFields(user){
  const visibility=user?.adminVisibility?.mode==='selected'
   ?user.adminVisibility:{mode:'all',adminIds:[]};
@@ -1022,19 +1042,26 @@ const FORMS={
   return createAccount({email:f.email,user:{name:f.name,role:'PartnerSales',phone:f.phone,rate:+f.rate||0}})
  }],
  account:id=>{const user=S.users.find(item=>item.id===id);return[`Set up login for ${user.name}`,fld('email','Login email','email'),async f=>createAccount({email:f.email,userId:id})]},
- quote:()=>{const l=L(open),prev=S.quotes.filter(x=>x.lead===l.id).pop(),groups=S.subjectGroups||[];
+ company:()=>{const c=S.company||{},text=(name,label,max,type='text')=>`<label>${label}<input name="${name}" type="${type}" maxlength="${max}" value="${esc(c[name]||'')}"></label>`;
+  return['Company details on quotations',`<p class="full sub">Printed on every quotation. Empty fields are left out.</p><label class="full">Office address<textarea name="address" rows="2" maxlength="240">${esc(c.address||'')}</textarea></label>${text('phone','Phone',60)}${text('email','Email',120,'email')}${text('gstin','GSTIN',20)}<label>Valid for (days)<input name="validDays" type="number" min="0" max="365" step="1" value="${c.validDays||''}" placeholder="No validity date"></label><label class="full">Terms, one on each line<textarea name="terms" rows="6" maxlength="1500">${esc(c.terms||'')}</textarea></label>`,f=>{
+   if(!isSuperAdmin())throw new Error('Only the Super Admin can change company details.');
+   S.company={address:f.address.trim().replace(/\s*\n\s*/g,', '),phone:f.phone.trim(),email:f.email.trim(),gstin:f.gstin.trim().toUpperCase(),validDays:Number(f.validDays)||0,terms:f.terms.trim()};
+   log('Updated company details on quotations')}]},
+ quote:id=>{qEdit=id?S.quotes.find(x=>x.id===id):null;const l=L(open),prev=qEdit||S.quotes.filter(x=>x.lead===l.id).pop(),groups=S.subjectGroups||[],reuse=!!qEdit||prev?.pricingVersion===2;
   const firstProduct=S.products.find(product=>product.active&&Object.values(product.subjectPrices||{}).some(price=>price!=null));
   const fallbackRow={p:firstProduct?.id||'',group:groups[0]?.id||'',grade:'11',n:0};
   const activePackage=id=>(S.packages||[]).some(pkg=>pkg.id===id&&pkg.on!==false);
-  qDraft={pricingVersion:2,rows:prev?.pricingVersion===2?prev.rows.map(row=>row.pkg&&activePackage(row.pkg)?{pkg:row.pkg,p:'',group:'',grade:row.grade,n:row.n}:({p:row.p,group:groups.some(group=>group.id===row.group)?row.group:groups[0]?.id||'',grade:row.grade,n:row.n})): [{...fallbackRow}],
-   svc:prev?.pricingVersion===2?prev.svc.filter(item=>S.services.some(service=>service.id===item.id&&service.on!==false)).map(item=>({id:item.id,visits:item.visits})):[],
+  qDraft={pricingVersion:2,rows:reuse?prev.rows.map(row=>row.pkg&&activePackage(row.pkg)?{pkg:row.pkg,p:'',group:'',grade:row.grade,n:row.n}:({p:row.p,group:groups.some(group=>group.id===row.group)?row.group:groups[0]?.id||'',grade:row.grade,n:row.n})): [{...fallbackRow}],
+   svc:reuse?prev.svc.map(item=>typeof item==='string'?{id:item,visits:1}:item).filter(item=>S.services.some(service=>service.id===item.id&&service.on!==false)).map(item=>({id:item.id,visits:item.visits})):[],
    special:prev?.special||''};
-  return['New quotation · '+l.school,'<div class="full" id="qb"></div>',()=>{
+  return[`${qEdit?`Edit quotation v${qEdit.ver}`:'New quotation'} · ${esc(l.school)}`,'<div class="full" id="qb"></div>',()=>{
    const snapshot=snapshotBundleQuote(qDraft,pricingCatalog());
-   const qt={id:'q'+crypto.randomUUID().replace(/-/g,''),lead:l.id,ver:S.quotes.filter(x=>x.lead===l.id).length+1,date:today,...snapshot,status:snapshot.discountSnapshot.special?.approval?'Pending approval':'Draft'};
-   const calculated=calcQ(qt);l.strength=calculated.n;S.quotes.push(qt);
-   if(['New','Contacted','Meeting','Demo'].includes(l.stage))l.stage='Proposal';
-   log(`Created quotation v${qt.ver} for ${l.school}: ${inr(calculated.total)}; student strength updated to ${calculated.n}${qt.status==='Pending approval'?' (discount needs approval)':''}`);
+   const at=qEdit?S.quotes.findIndex(x=>x.id===qEdit.id):-1;
+   if(qEdit&&!quoteEditable(S.quotes[at]))throw new Error('This quotation has been approved, accepted or deleted, so it can no longer be edited.');
+   const qt={id:qEdit?.id||'q'+crypto.randomUUID().replace(/-/g,''),lead:l.id,ver:qEdit?.ver||nextQuoteVer(l.id),date:today,...snapshot,status:snapshot.discountSnapshot.special?.approval?'Pending approval':'Draft'};
+   const calculated=calcQ(qt),lead=L(l.id);lead.strength=calculated.n;if(qEdit)S.quotes[at]=qt;else S.quotes.push(qt);
+   if(['New','Contacted','Meeting','Demo'].includes(lead.stage))lead.stage='Proposal';
+   log(`${qEdit?'Edited':'Created'} quotation v${qt.ver} for ${l.school}: ${inr(calculated.total)}; student strength updated to ${calculated.n}${qt.status==='Pending approval'?' (discount needs approval)':''}`);
   }] }};
 /* Rebuilding HTML replaces the focused field: put focus (and the caret) back on its replacement. */
 function focusKey(el){if(!el||el===document.body)return null;if(el.id)return '#'+CSS.escape(el.id);
@@ -1051,13 +1078,13 @@ function quoteRowsHtml(){
  const itemSelect=row=>`<option value="">Choose programme or package</option><optgroup label="Programmes">${products.map(item=>`<option value="${esc(item.id)}"${!row.pkg&&item.id===row.p?' selected':''}>${esc(item.name)}</option>`).join('')}</optgroup>${packages.length?`<optgroup label="Bundle packages">${packages.map(pkg=>`<option value="pkg:${esc(pkg.id)}"${pkg.id===row.pkg?' selected':''}>${esc(pkg.name)} · ${inr(pkg.price)}/student</option>`).join('')}</optgroup>`:''}`;
  return qDraft.rows.map((row,index)=>{
   if(row.pkg){const pkg=packages.find(item=>item.id===row.pkg);
-   return `<div class="qrow"><select data-qr="${index}|p" aria-label="Programme or bundle package">${itemSelect(row)}</select><span class="sub qpkg">All-inclusive package</span>${gradeSelect(row,index)}${countInput(row,index)}</div><p class="sub">${pkg?`${esc(pkg.name)} package · ${packageIncludes(pkg)} · <b>${inr(pkg.price)} per student</b>`:'This package is no longer active. Choose another.'}</p>`;
+   return `<div class="qitem"><div class="qrow"><select data-qr="${index}|p" aria-label="Programme or bundle package">${itemSelect(row)}</select><span class="sub qpkg">All-inclusive package</span>${gradeSelect(row,index)}${countInput(row,index)}</div><p class="sub qline"><span>${pkg?`${esc(pkg.name)} package · ${packageIncludes(pkg)} · <b>${inr(pkg.price)} per student</b>`:'This package is no longer active. Choose another.'}</span><b data-qline="${index}">${quoteLineAmount(index)}</b></p></div>`;
   }
   const product=products.find(item=>item.id===row.p),group=groups.find(item=>item.id===row.group);
   const prices=group?.subjects.map(subject=>product?.subjectPrices?.[subject]);
   const configured=!!prices?.length&&prices.every(price=>price!=null&&Number.isFinite(Number(price)));
   const unit=configured?prices.reduce((sum,price)=>sum+Number(price),0):0;
-  return `<div class="qrow"><select data-qr="${index}|p" aria-label="Programme or bundle package">${itemSelect(row)}</select><select data-qr="${index}|group" aria-label="Subject group"><option value="">Choose group</option>${groups.map(item=>`<option value="${esc(item.id)}"${item.id===row.group?' selected':''}>${esc(item.name)} · ${esc(item.subjects.join('+'))}</option>`).join('')}</select>${gradeSelect(row,index)}${countInput(row,index)}</div><p class="sub">${group?`${esc(group.name)} bundle · ${esc(group.subjects.join(' + '))} · ${configured?`${inr(unit)} per student`:'Set all subject prices in Super Admin settings'}`:'Choose a subject group.'}</p>`;
+  return `<div class="qitem"><div class="qrow"><select data-qr="${index}|p" aria-label="Programme or bundle package">${itemSelect(row)}</select><select data-qr="${index}|group" aria-label="Subject group"><option value="">Choose group</option>${groups.map(item=>`<option value="${esc(item.id)}"${item.id===row.group?' selected':''}>${esc(item.name)} · ${esc(item.subjects.join('+'))}</option>`).join('')}</select>${gradeSelect(row,index)}${countInput(row,index)}</div><p class="sub qline"><span>${group?`${esc(group.name)} bundle · ${esc(group.subjects.join(' + '))} · ${configured?`${inr(unit)} per student`:'Set all subject prices in Super Admin settings'}`:'Choose a subject group.'}</span><b data-qline="${index}">${quoteLineAmount(index)}</b></p></div>`;
  }).join('')}
 function quoteServicesHtml(){
  return S.services.filter(service=>service.on!==false).map(service=>{
@@ -1071,20 +1098,23 @@ function quoteServicesHtml(){
   return `<div class="f quote-service"><label><input type="checkbox" data-qs="${esc(service.id)}" ${selection?'checked':''}> ${esc(service.name)} · ${inr(service.cost)} / visit / school</label><label>Visits<input ${COUNT_ATTRS} enterkeyhint="done" data-qv="${esc(service.id)}" value="${visits}" ${selection?'':'disabled'} aria-label="Visits for ${esc(service.name)}"></label></div>`;
  }).join('')||'<p class="sub">No active services are available.</p>';
 }
-function quoteSummaryHtml(){const c=calcQ(qDraft);
- return `Program bundle: ${inr(c.programBase-c.packageBase)}${c.packageBase?` · Bundle packages: ${inr(c.packageBase)}`:''} · Services: ${inr(c.serviceBase)}<br>Strength discount (${c.tier.pct}% at ${c.n} students): −${inr(c.d1)}${c.sp?` · ${esc(c.sp.name)} (${c.sp.pct}%): −${inr(c.d2)}`:''}<br><b class="quote-per-student">Bundle offer per student: ${inr(c.per)}</b><br><b>Total quotation: ${inr(c.total)}</b>`}
+function quoteSummaryHtml(){const c=calcQ(qDraft),row=(label,value,type='')=>`<p${type?` class="${type}"`:''}><span>${label}</span><b>${value}</b></p>`,programmes=c.programBase-c.packageBase;
+ return `<div class="qb-total"><span>Total quotation</span><strong>${inr(c.total)}</strong><span>${inr(c.per)} per student · ${c.n.toLocaleString('en-IN')} students</span></div>${row('Programmes',inr(programmes))}${c.packageBase?row('Packages',inr(c.packageBase)):''}${row('Services',inr(c.serviceBase))}${row(`Strength discount (${c.tier.pct}%)`,`−${inr(c.d1)}`,'less')}${c.sp?row(`${esc(c.sp.name)} (${c.sp.pct}%)`,`−${inr(c.d2)}`,'less'):''}${c.sp?.approval?'<p class="qb-note">This discount needs approval before the school can accept the quotation.</p>':''}`}
+/* Amount of each grade line, refreshed while the student count is typed. */
+const quoteLineAmount=index=>inr(calcQ(qDraft).items[index]?.value);
 /* Refresh only the parts that depend on numbers being typed, so the field being edited is never replaced. */
-function qbTotals({services=true}={}){if(services&&$('qbSvc'))$('qbSvc').innerHTML=quoteServicesHtml();if($('qbSum'))$('qbSum').innerHTML=quoteSummaryHtml()}
-function qb(){keepFocus($('qb'),()=>{
- $('qb').innerHTML=`<p class="full sub">Enter the number of students for each grade. The quotation total becomes the lead's updated student strength. Each program bundle price is the sum of its configured subject prices; a bundle package uses its one all-inclusive price per student.</p><h4 style="margin:4px 0">Program and subject group, or bundle package, by grade</h4>${quoteRowsHtml()}
- <button type="button" class="ghost sm" id="qadd">+ Add grade</button>
- <h4 style="margin:12px 0 4px">Services</h4><div id="qbSvc">${quoteServicesHtml()}</div>
- <h4 style="margin:12px 0 4px">Special discount</h4><select id="qsp"><option value="">None</option>${S.specials.map(s=>`<option value="${esc(s.id)}"${s.id===qDraft.special?' selected':''}>${esc(s.name)} · ${s.pct}%${s.approval?' (needs approval)':''}</option>`).join('')}</select>
- <div id="qbSum" class="panel quote-summary" style="margin-top:12px;border:1px solid var(--line)" aria-live="polite">${quoteSummaryHtml()}</div>`;
+function qbTotals({services=true}={}){if(services&&$('qbSvc'))$('qbSvc').innerHTML=quoteServicesHtml();if($('qbSum'))$('qbSum').innerHTML=quoteSummaryHtml();document.querySelectorAll('#qb [data-qline]').forEach(el=>{el.textContent=quoteLineAmount(+el.dataset.qline)})}
+function qb(){const l=L(open),contact=quoteContact(l);keepFocus($('qb'),()=>{
+ $('qb').innerHTML=`<div class="qb"><div class="qb-main">
+ <div class="qb-parties"><div class="person">${avatar(l.school)}<div><small>Prepared for</small><b>${esc(l.school)}</b><small>${esc([l.person,l.prole].filter(Boolean).join(', ')||'No contact person yet')}${l.phone?` · ${esc(l.phone)}`:''}</small></div></div><div class="person">${avatar(contact.name)}<div><small>SPECTROPY contact</small><b>${esc(contact.name)}</b><small>${esc([contact.phone,contact.email].filter(Boolean).join(' · ')||'Add your phone in Profile')}</small></div></div></div>
+ <section class="qb-step"><h4>Programmes by grade</h4><p class="sub">Enter the students in each grade. Their total becomes the student strength of the lead.</p>${quoteRowsHtml()}<button type="button" class="ghost sm" id="qadd">+ Add grade</button></section>
+ <section class="qb-step"><h4>Services</h4><div id="qbSvc">${quoteServicesHtml()}</div></section>
+ <section class="qb-step"><h4>Special discount</h4><select id="qsp" aria-label="Special discount"><option value="">None</option>${S.specials.map(s=>`<option value="${esc(s.id)}"${s.id===qDraft.special?' selected':''}>${esc(s.name)} · ${s.pct}%${s.approval?' (needs approval)':''}</option>`).join('')}</select></section>
+ </div><aside class="qb-side"><div id="qbSum" class="qb-sum" aria-live="polite">${quoteSummaryHtml()}</div><button type="button" class="ghost" id="qpreview">Preview quotation</button></aside></div>`;
 })}
 let cur;
 function toggleLeadFormSections(type=$('leadType')?.value){const existing=type==='Existing';document.querySelectorAll('#frm [data-lead-section]').forEach(section=>{const active=(section.dataset.leadSection==='existing')===existing;section.hidden=!active;section.querySelectorAll('input,select,textarea').forEach(field=>field.disabled=!active)})}
-function openForm(k,arg){const[t,h,fn]=FORMS[k](arg);cur=fn;$('frm').innerHTML=`<h3 class="full" style="font-size:22px">${t}</h3>${h}<p class="full sub" id="formError" role="status" aria-live="polite"></p><div class="act"><button type="button" class="ghost" id="cx">Cancel</button><button class="hot">Save</button></div>`;$('dlg').showModal();if(k==='lead')toggleLeadFormSections();if(k==='fu')setVisitFields();if(k==='partner'||k==='userEdit')setPartnerVisibilityFields();if(k==='quote')qb();if(k==='svc')setServiceBasisFields();if(k==='pkg'||k==='pkgEdit')updatePackageReference()}
+function openForm(k,arg){const[t,h,fn]=FORMS[k](arg);cur=fn;$('dlg').classList.toggle('wide',k==='quote');$('frm').innerHTML=`<h3 class="full" style="font-size:22px">${t}</h3>${h}<p class="full sub" id="formError" role="status" aria-live="polite"></p><div class="act"><button type="button" class="ghost" id="cx">Cancel</button><button class="hot">Save</button></div>`;$('dlg').showModal();if(k==='lead')toggleLeadFormSections();if(k==='fu')setVisitFields();if(k==='partner'||k==='userEdit')setPartnerVisibilityFields();if(k==='quote')qb();if(k==='svc')setServiceBasisFields();if(k==='pkg'||k==='pkgEdit')updatePackageReference()}
 function downloadLeadTemplate(){
  let url;
  try{
@@ -1171,6 +1201,7 @@ function showTemporaryPassword(result){
  $('credentialContent').innerHTML=`<h3>Login created</h3><p>${esc(result.user.name)} can sign in with <b>${esc(result.user.email)}</b> at <a href="${esc(location.origin)}">${esc(location.origin)}</a>.</p><label>Temporary password<input id="oneTimePassword" class="temporary-password" type="text" readonly value="${esc(result.temporaryPassword)}"></label><p class="sub">This password is shown only once. Give it to the user through a secure channel, not SMS or WhatsApp. They must change it when they first sign in.</p><div class="credential-actions"><button class="ghost" type="button" data-copy-temp="true">Copy temporary password</button><a href="https://wa.me/?text=${invite}" target="_blank" rel="noopener noreferrer">Share email + sign-in link on WhatsApp</a><a href="sms:?body=${invite}">Share email + sign-in link by SMS</a></div>`;
  $('credentialDlg').showModal();
 }
+$('dlg').addEventListener('close',()=>$('dlg').classList.remove('wide'));
 $('credentialDlg').addEventListener('close',()=>{$('credentialContent').replaceChildren()});
 $('frm').addEventListener('submit',async e=>{e.preventDefault();$('formError').textContent='';try{const result=await cur(Object.fromEntries(new FormData(e.target)));$('dlg').close();render();if(result?.temporaryPassword)showTemporaryPassword(result)}catch(error){$('formError').textContent=error instanceof Error?error.message:'Could not save this change.'}});
 $('frm').addEventListener('change',e=>{const t=e.target;if(t.id==='leadType')toggleLeadFormSections(t.value);if(t.name==='type')setVisitFields();if(t.id==='svcBasis')setServiceBasisFields();if(t.id==='partnerRole'||t.id==='partnerVisibilityMode')setPartnerVisibilityFields();if(t.dataset.qv){const selection=qDraft?.svc.find(item=>item.id===t.dataset.qv);if(selection){selection.visits=Math.min(1000,Number(t.value)||1);qbTotals({services:false})}}});
@@ -1238,6 +1269,7 @@ document.addEventListener('click',async e=>{
  if(d.deleteSvc){deleteService(d.deleteSvc);return}
  if(d.editUser){openForm('userEdit',d.editUser);return}
  if(d.deleteUser){deleteUser(d.deleteUser);return}
+ if(b.id==='qpreview'){previewDraftQuote();return}
  if(b.id==='qadd'){const last=qDraft.rows.at(-1)||{},grade=last.grade?Math.min(12,+last.grade+1):6;qDraft.rows.push({...(last.pkg?{pkg:last.pkg}:{}),p:last.pkg?'':last.p||S.products.find(product=>product.active)?.id||'',group:last.group||(last.pkg?'':(S.subjectGroups||[])[0]?.id||''),grade:String(grade),n:0});return qb()}
  if(d.qd!=null){qDraft.rows.splice(+d.qd,1);return qb()}
  if(d.v){go(d.v);return}
@@ -1245,6 +1277,8 @@ document.addEventListener('click',async e=>{
  if(d.done)return openForm('done',d.done);
  if(d.pay)return openForm('pay',d.pay);
  if(d.stage){const l=L(open);if(d.stage==='Won'&&!accepted(l.id)){sync('Accept a quotation before marking this lead Won.');return}l.stage=d.stage;log(`Moved ${l.school} to ${d.stage}`);if(d.stage==='Won')makeInvoices(l.id);render()}
+ if(d.qedit)return openForm('quote',d.qedit);
+ if(d.qdel)return deleteQuote(d.qdel);
  if(d.qa){const x=S.quotes.find(y=>y.id===d.qa);x.status='Approved';log(`Approved discount on ${L(x.lead).school} quotation v${x.ver}`);render()}
  if(d.qacc){const x=S.quotes.find(y=>y.id===d.qacc),l=L(x.lead);S.quotes.filter(y=>y.lead===x.lead&&y.status==='Accepted').forEach(y=>y.status='Superseded');x.status='Accepted';l.stage='Won';makeInvoices(l.id);log(`${l.school} accepted quotation v${x.ver} (${inr(calcQ(x).total)}); invoices created`);render()}
  if(d.rel){S.released[d.rel]=today;log('Released payout '+d.rel.split('|').map((v,i)=>i===0?uName(v):i===1?L(v)?.school:S.rel[v]?.name).join(' · '));render()}});

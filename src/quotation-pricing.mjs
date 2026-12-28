@@ -89,7 +89,7 @@ function discountBreakdown(base, students, quote, tiers, specials) {
 
 function calculateLegacyQuote(quote, { products, services, tiers, specials }) {
   let students = 0, base = 0, programBase = 0;
-  const lines = [];
+  const lines = [], items = [];
   for (const row of quote.rows || []) {
     const product = products.find(item => item.id === row.p);
     if (!product) continue;
@@ -99,6 +99,7 @@ function calculateLegacyQuote(quote, { products, services, tiers, specials }) {
     programBase += value;
     base += value;
     lines.push([`${product.name} · Grade ${row.grade}`, `${count} × ${product.price}`, value]);
+    items.push({ kind: 'program', title: product.name, detail: '', grade: row.grade, qty: count, unit: 'student', rate: Number(product.price), value });
   }
   for (const serviceId of quote.svc || []) {
     const service = services.find(item => item.id === serviceId);
@@ -110,13 +111,15 @@ function calculateLegacyQuote(quote, { products, services, tiers, specials }) {
       service.basis === 'student' ? `${students} × ${service.cost}` : 'per school',
       value
     ]);
+    items.push({ kind: 'service', title: service.name, detail: '', qty: service.basis === 'student' ? students : 1,
+      unit: service.basis === 'student' ? 'student' : 'school', rate: Number(service.cost), value });
   }
   const discount = discountBreakdown(base, students, quote, tiers, specials);
   return {
     n: students, base, programBase, serviceBase: base - programBase,
     tier: discount.tier, sp: discount.special,
     d1: discount.strengthDiscount, d2: discount.specialDiscount,
-    total: discount.total, lines, per: students ? discount.total / students : 0
+    total: discount.total, lines, items, per: students ? discount.total / students : 0
   };
 }
 
@@ -134,6 +137,7 @@ function packageRowLine(row, packages, catalog) {
   ].filter(Boolean).join(' · ') : '';
   return {
     count, value: unitPrice * count,
+    item: { kind: 'package', title: detail?.packageName || pkg?.name || 'Bundle package', detail: parts, grade: row.grade, qty: count, unit: 'student', rate: unitPrice, value: unitPrice * count },
     line: [
       `${detail?.packageName || pkg?.name || 'Bundle package'} package${parts ? ` — ${parts}` : ''} · Grade ${row.grade}`,
       `${count} × ${unitPrice} per student (all-inclusive)`,
@@ -144,7 +148,8 @@ function packageRowLine(row, packages, catalog) {
 
 function calculateBundleQuote(quote, { products, services, tiers, specials, subjectGroups, packages }) {
   let students = 0, programBase = 0, serviceBase = 0, packageBase = 0;
-  const lines = [];
+  /* lines: text for the CRM screens. items: the same charges as data, for the builder and the printed quotation. */
+  const lines = [], items = [];
   for (const row of quote.rows || []) {
     if (row?.pkg) {
       const item = packageRowLine(row, packages, { products, services, subjectGroups });
@@ -152,6 +157,7 @@ function calculateBundleQuote(quote, { products, services, tiers, specials, subj
       programBase += item.value;
       packageBase += item.value;
       lines.push(item.line);
+      items.push(item.item);
       continue;
     }
     const product = products.find(item => item.id === row.p);
@@ -168,6 +174,8 @@ function calculateBundleQuote(quote, { products, services, tiers, specials, subj
       `${count} × ${unitPrice} per student`,
       value
     ]);
+    items.push({ kind: 'program', title: row.programName || product?.name || 'Programme',
+      detail: `${row.groupName || group?.name || 'Subject group'}: ${subjects.join(', ')}`, grade: row.grade, qty: count, unit: 'student', rate: unitPrice, value });
   }
   for (const selection of quote.svc || []) {
     const serviceId = typeof selection === 'string' ? selection : selection.id;
@@ -182,6 +190,8 @@ function calculateBundleQuote(quote, { products, services, tiers, specials, subj
         lines.push(charge.grade == null
           ? [`${selection.name || service.name} · ${charge.programName}`, `${charge.units} students × ${charge.rate} per student`, value]
           : [`${selection.name || service.name} · ${charge.programName} · Grade ${charge.grade}`, `${charge.rate} per grade`, value]);
+        items.push({ kind: 'service', title: selection.name || service.name, detail: charge.programName, grade: charge.grade,
+          qty: Number(charge.units), unit: charge.grade == null ? 'student' : 'grade', rate: Number(charge.rate), value });
       }
       continue;
     }
@@ -190,6 +200,7 @@ function calculateBundleQuote(quote, { products, services, tiers, specials, subj
     const value = rate * visits;
     serviceBase += value;
     lines.push([selection.name || service.name, `${visits} × ${rate} per visit / school`, value]);
+    items.push({ kind: 'service', title: selection.name || service.name, detail: '', qty: visits, unit: 'visit', rate, value });
   }
   const base = programBase + serviceBase;
   const discount = discountBreakdown(base, students, quote, tiers, specials);
@@ -197,7 +208,7 @@ function calculateBundleQuote(quote, { products, services, tiers, specials, subj
     n: students, base, programBase, serviceBase, packageBase,
     tier: discount.tier, sp: discount.special,
     d1: discount.strengthDiscount, d2: discount.specialDiscount,
-    total: discount.total, lines, per: students ? discount.total / students : 0,
+    total: discount.total, lines, items, per: students ? discount.total / students : 0,
     programPer: students ? programBase / students : 0
   };
 }
@@ -215,6 +226,9 @@ export function calculateQuote(quote, catalog) {
     ? calculateBundleQuote(quote, data)
     : calculateLegacyQuote(quote, data);
 }
+
+/* Once a quotation is approved or accepted it is a fixed record. */
+export const quoteEditable = quote => ['Draft', 'Pending approval'].includes(quote?.status);
 
 export function snapshotBundleQuote(draft, catalog) {
   const rows = (draft.rows || []).map(row => {

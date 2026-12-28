@@ -293,3 +293,45 @@ test('accepts new bundle quotations only when all price and discount snapshots m
   incoming.quotes[0].rows[0].unitPrice += 1;
   assert.equal(mergeUserState(state, incoming, quoteActor).status, 403);
 });
+
+test('quotations can be edited or deleted only until they are approved or accepted', () => {
+  const state = stateWith({
+    subjects: ['Physics'], subjectGroups: [{ id: 'P', name: 'P', subjects: ['Physics'] }],
+    products: [{ id: 'p1', name: 'Programme', grades: '6-10', price: 100, active: true, subjectPrices: { Physics: 40 } }],
+    leads: [lead], tiers: [{ min: 0, pct: 0 }],
+    specials: [{ id: 'd1', name: 'Offer', pct: 10, approval: true }]
+  });
+  const make = (n, special, status) => ({ id: 'q1', lead: 'l1', ver: 1, date: '2026-01-01',
+    ...snapshotBundleQuote({ rows: [{ p: 'p1', group: 'P', grade: '8', n }], svc: [], special }, state), status });
+  const actor = { ...staff, perms: { ...staff.perms, quotes: true } };
+  const change = (status, edit, who = actor) => {
+    const saved = { ...state, quotes: [make(10, status === 'Draft' ? '' : 'd1', status)] };
+    const incoming = structuredClone(visibleState(saved, who));
+    edit(incoming);
+    return mergeUserState(saved, incoming, who);
+  };
+  const remove = incoming => { incoming.quotes = []; };
+  for (const status of ['Draft', 'Pending approval']) {
+    assert.deepEqual(change(status, remove).value.quotes, []);
+    assert.equal(change(status, s => { s.quotes = [make(25, '', 'Draft')]; }).value.quotes[0].rows[0].n, 25);
+    assert.equal(change(status, s => { s.quotes = [make(25, 'd1', 'Pending approval')]; }).value.quotes[0].status, 'Pending approval');
+    /* An edit cannot approve itself, skip approval, use its own price or change the version. */
+    assert.equal(change(status, s => { s.quotes = [make(25, 'd1', 'Approved')]; }).status, 403);
+    assert.equal(change(status, s => { s.quotes = [make(25, 'd1', 'Draft')]; }).status, 403);
+    assert.equal(change(status, s => { s.quotes = [make(25, '', 'Draft')]; s.quotes[0].rows[0].unitPrice = 1; }).status, 403);
+    assert.equal(change(status, s => { s.quotes = [{ ...make(25, '', 'Draft'), ver: 9 }]; }).status, 403);
+  }
+  for (const status of ['Approved', 'Accepted', 'Superseded']) {
+    assert.equal(change(status, remove).status, 403);
+    assert.equal(change(status, s => { s.quotes = [make(25, '', 'Draft')]; }).status, 403);
+    assert.equal(change(status, s => { s.quotes[0].status = 'Draft'; }).status, 403);
+  }
+  /* Approving needs the approval permission, not just quotation rights. */
+  const approve = s => { s.quotes[0].status = 'Approved'; };
+  assert.equal(change('Pending approval', approve).status, 403);
+  const approver = { ...staff, perms: { ...staff.perms, quotes: true, approve: true } };
+  assert.equal(change('Pending approval', approve, approver).value.quotes[0].status, 'Approved');
+  const noQuotes = { ...staff, perms: { ...staff.perms, quotes: false } };
+  /* Without quotation rights the list is not even visible, so nothing is lost. */
+  assert.equal(change('Draft', remove, noQuotes).value.quotes.length, 1);
+});
