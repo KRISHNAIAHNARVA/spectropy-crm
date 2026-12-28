@@ -6,25 +6,36 @@
     <meta name="claude:search" content="A B2B sales CRM for an education company selling programmes to schools: product and service catalog with strength discounts, channel partners, distributors and freelancers, sales team permissions, school leads with assignment, daily follow-ups, reports, activity log, quotations, invoices and incentive and commission calculation with release rules. SPECTROPY blue-and-white branding." />
     <title>SPECTROPY CRM</title>
     <link rel="icon" type="image/png" href="/icon.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet" />
   </head>
-  <body>
+  <body data-hue="indigo">
     <div id="root"></div>
-    <dialog id="login">
-      <form id="lf" class="login-form">
-        <img class="login-logo" src="/spectropy-logo.png" alt="SPECTROPY logo" />
-        <h3>Welcome back</h3>
-        <p class="login-caption">Sign in to continue to SPECTROPY CRM.</p>
-        <label>User<input type="email" id="loginUser" autocomplete="username" placeholder="Email address" required /></label>
-        <label>Password<input type="password" id="pw" autocomplete="current-password" placeholder="Enter your password" required /></label>
-        <p id="lerr" class="sub" role="status" aria-live="polite"></p>
-        <button class="hot">Sign in</button>
-        <p class="login-links"><button type="button" class="link-button" id="showSignup">Create a new account</button> · <button type="button" class="link-button" id="showReset">Forgot password?</button></p>
-        <p class="sub apk-links" style="text-align:center;margin:4px 0 0"><a href="/downloads/spectropy-crm.apk" download>Download Android app (APK)</a> · <a href="/downloads/spectropy-crm.aab" download>App bundle (AAB)</a></p>
-      </form>
+    <dialog id="login" aria-label="Sign in">
+      <div class="sign-top"><img class="brand-logo" src="/spectropy-logo.png" width="2461" height="768" alt="SPECTROPY logo" /><span class="brand-product">CRM</span></div>
+      <div class="sign-inner">
+        <div class="sign-welcome">
+          <span class="sign-eyebrow">The sales workspace of SPECTROPY</span>
+          <h2>Meet schools.<br /><span>Grow together.</span></h2>
+          <p>Every lead, visit, quotation and payment in one place.</p>
+          <ul>
+            <li><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V8l7-5 7 5v13M10 21v-6h4v6M9 10h.01M15 10h.01" /></svg>Leads</li>
+            <li><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v15H4zM8 3v5M16 3v5M4 11h16M9 16l2 2 4-4" /></svg>Follow-ups</li>
+            <li><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M7 14l4-4 4 3 6-7" /></svg>Reports</li>
+          </ul>
+          <div class="science-art" aria-hidden="true"><div class="science-orbit orbit-one"></div><div class="science-orbit orbit-two"></div><div class="science-orbit orbit-three"></div><div class="science-core"></div><span class="science-dot dot-one"></span><span class="science-dot dot-two"></span><span class="science-dot dot-three"></span></div>
+        </div>
+        <form id="lf" class="login-form">
+          <span class="sign-kicker">Welcome to your workspace</span>
+          <h3>Sign in</h3>
+          <p class="login-caption">Use your SPECTROPY CRM email and password.</p>
+          <label>User<input type="email" id="loginUser" autocomplete="username" placeholder="Email address" required /></label>
+          <label>Password<input type="password" id="pw" autocomplete="current-password" placeholder="Enter your password" required /></label>
+          <p id="lerr" class="sub" role="status" aria-live="polite"></p>
+          <button class="hot">Sign in</button>
+          <p class="login-links"><button type="button" class="link-button" id="showSignup">Create a new account</button><button type="button" class="link-button" id="showReset">Forgot password?</button></p>
+          <p class="sub apk-links"><a href="/downloads/spectropy-crm.apk" download>Download Android app (APK)</a> · <a href="/downloads/spectropy-crm.aab" download>App bundle (AAB)</a></p>
+        </form>
+      </div>
     </dialog>
     <dialog id="locationGate"><form id="locationGateForm" class="login-form"><h3>Location access required</h3><p class="login-caption">SPECTROPY CRM requires location access for live field tracking. Turn on location permission to continue to the portal.</p><p id="locationGateError" class="sub" role="alert"></p><button class="hot" type="submit">Enable location access</button><button class="ghost" id="locationLogout" type="button">Sign out</button></form></dialog>
     <dialog id="signupDlg"><form id="signupForm" class="login-form"><h3>Create your account</h3><p class="login-caption">Create a Sales account to get started.</p><label>Name<input id="signupName" required maxlength="100" autocomplete="name" /></label><label>Email<input id="signupEmail" type="email" required autocomplete="email" /></label><label>Password<input id="signupPassword" type="password" minlength="12" required autocomplete="new-password" /></label><p id="signupError" class="sub" role="status"></p><button class="hot">Create account</button><button type="button" class="ghost" id="closeSignup">Back to sign in</button></form></dialog>
@@ -44,8 +55,8 @@
       <div id="credentialContent"></div>
       <div class="credential-actions"><button class="ghost" id="credentialClose" type="button">Done</button></div>
     </dialog>
-    <dialog id="dlg"><form id="frm"></form></dialog>
-    <dialog id="chatDlg"><form id="chatForm"><h3 id="chatTitle">Chat</h3><div id="chatMessages" class="chat-messages"></div><textarea id="chatText" rows="3" maxlength="2000" placeholder="Write a message…" required></textarea><div class="act"><button type="button" class="ghost" id="chatClose">Close</button><button class="hot">Send</button></div></form></dialog>
+    <dialog id="dlg" class="drawer"><form id="frm"></form></dialog>
+    <dialog id="chatDlg" class="drawer"><form id="chatForm"><h3 id="chatTitle">Chat</h3><div id="chatMessages" class="chat-messages"></div><textarea id="chatText" rows="3" maxlength="2000" placeholder="Write a message…" required></textarea><div class="act"><button type="button" class="ghost" id="chatClose">Close</button><button class="hot">Send</button></div></form></dialog>
     <script>
       new MutationObserver(() => {
         for (const cell of document.querySelectorAll('.stack td:not([data-l])')) {
