@@ -18,6 +18,12 @@ test('each login gets the guides for its own role, and every file exists', () =>
   for (const actor of [{ id: 'u1' }, ...Object.keys(roles).map(role => ({ id: 'x', role }))])
     for (const format of ['web', 'mobile'])
       assert.equal(fs.readFileSync(`public/guides/${guideFile(actor, format)}`).subarray(0, 5).toString(), '%PDF-');
+  assert.equal(guideFile({ id: 'u1', role: 'Admin' }, 'training'), 'SPECTROPY-CRM-Super-Admin-Training-Mobile.pptx');
+  for (const [role, name] of Object.entries(roles)) {
+    const file = guideFile({ id: 'x', role }, 'training');
+    assert.equal(file, `SPECTROPY-CRM-${name}-Training-Mobile.pptx`);
+    assert.equal(fs.readFileSync(`public/guides/${file}`).subarray(0, 2).toString(), 'PK');
+  }
   assert.equal(guideFile({ id: 'x', role: 'constructor' }, 'web'), '');
   assert.equal(guideFile({ id: 'x', role: 'Sales' }, '../web'), '');
 });
@@ -31,8 +37,8 @@ test('the API ignores any role in the request', async () => {
   assert.equal((await open('/api/guide?format=web')).status, 401);
 });
 
-test('a signed link downloads its own file only, until it expires', async () => {
-  const file = guideFile({ id: 'x', role: 'School' }, 'web'), link = await guideLink(env, file);
+for (const format of ['web', 'training']) test(`a signed ${format} link downloads its own file only, until it expires`, async () => {
+  const file = guideFile({ id: 'x', role: 'School' }, format), link = await guideLink(env, file);
   const good = await open(link);
   assert.equal(good.status, 200);
   assert.equal(good.headers.get('Content-Disposition'), `attachment; filename="${file}"`);

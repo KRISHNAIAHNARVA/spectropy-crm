@@ -32,7 +32,7 @@ Reports has ten views — Overview, Pipeline by stage, Sales team, State & distr
 
 The look is shared with SPECTROPY Academy: page colours, icons and heading art are in `src/theme.mjs`, all styles in `src/styles.css`. Desktop navigation uses a floating left dock; on phones it moves to the foot of the screen with four pages and More. Profile, due follow-ups, eligible incentives/commissions, user guide downloads, and logout are grouped in the top-right menu.
 
-User guides: the Word originals are in `docs/user-guides/`, the PDFs in `public/guides/`. After changing a guide, export it to PDF under the same name in `public/guides/`. Each login can download only its own role's guides (`functions/_guides.js`), through a link that works for five minutes; the PDFs are left out of the Android build.
+User guides: the Word originals are in `docs/user-guides/`, the PDFs in `public/guides/`. After changing a guide, export it to PDF under the same name in `public/guides/`. Each login can download only its own role's guides (`functions/_guides.js`), through a link that works for five minutes; the files are left out of the Android build. The training slides (PowerPoint, one file for each role) are in `public/guides/` and use the same protected links; the deck for all users is in `docs/presentations/` and is not served.
 
 Commands: npm ci · npm run db:local · npm run build · npm run dev:api · npm run dev
 

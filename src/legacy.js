@@ -227,20 +227,21 @@ const stageColors={New:'a2',Contacted:'b1',Meeting:'b2',Demo:'b1',Proposal:'c1',
 const stageTag=s=>`<span class="tag ${stageColors[s]||''}">${esc(s)}</span>`;
 const myFu=()=>{const ids=new Set(myLeads().filter(isLeadActive).map(l=>l.id));return S.fu.filter(f=>ids.has(f.lead)&&(can('allLeads')||me().role==='School'||f.by===me().id||L(f.lead)?.to===me().id))};
 async function downloadGuide(format){
+ const name=format==='training'?'training slides':'user guide';
  try{
-  sync('Preparing your user guide…');
+  sync(`Preparing your ${name}…`);
   const r=await fetch(`/api/guide?format=${encodeURIComponent(format)}`),body=await r.json().catch(()=>({}));
-  if(!r.ok||!body.url)throw new Error(body.error||'The server did not return the guide.');
+  if(!r.ok||!body.url)throw new Error(body.error||'The server did not return the file.');
   const a=document.createElement('a');
   // The Android app cannot save files. An http address counts as an outside link there, so it opens
-  // in the phone's browser, which switches to https and downloads the PDF.
+  // in the phone's browser, which switches to https and downloads the file.
   a.href=tracker.native?`http://${location.host}${body.url}`:body.url;
   a.style.display='none';document.body.appendChild(a);a.click();a.remove();
-  sync(tracker.native?'The user guide opens in your phone’s browser.':'User guide download started.');
- }catch(error){sync(`Could not download the user guide: ${error instanceof Error?error.message:'Please try again.'}`)}}
+  sync(tracker.native?`Your ${name} will open in your phone’s browser.`:`Your ${name} will download now.`);
+ }catch(error){sync(`Could not download the ${name}: ${error instanceof Error?error.message:'Please try again.'}`)}}
 function renderActionMenu(){const due=myFu().filter(f=>!f.done&&f.due<=today).sort((a,b)=>a.due.localeCompare(b.due)),earnTab=tabs().find(x=>x[0]==='earn'),earned=(can('team')&&can('allLeads'))||isPartnerManager()?S.users.flatMap(u=>earnings(u.id)):earnings(me().id),eligible=earned.filter(x=>x.ok&&!x.rel).reduce((sum,x)=>sum+x.amt,0);
  const notices=due.length?due.slice(0,5).map(f=>{const lead=L(f.lead);return `<a class="notification-item" href="${esc(pagePath('leads',f.lead))}" data-open="${esc(f.lead)}"><span class="tag ${f.due<today?'r':''}">${f.due<today?'Overdue':'Due today'}</span><strong>${esc(lead?.school||'Lead')}</strong><span>${esc(f.note||'Follow-up')}</span></a>`}).join(''):'<p class="muted">No follow-ups due today.</p>';
- const html=`<button type="button" class="action-menu-row" data-v="profile"><span>Profile</span><span class="muted">Account details and password</span></button><section class="action-section"><h3>User guide <span class="muted">PDF download</span></h3><div class="guide-links"><button type="button" class="ghost sm" data-guide="web" aria-label="Download the Web and Desktop user guide (PDF)">Web / Desktop</button><button type="button" class="ghost sm" data-guide="mobile" aria-label="Download the Mobile user guide (PDF)">Mobile</button></div></section><section class="action-section"><h3>Notifications <span class="muted">${due.length} due</span></h3>${notices}${due.length>5?'<button type="button" class="ghost sm" data-v="fu">View all follow-ups</button>':''}</section>${earnTab?`<button type="button" class="action-menu-row" data-v="earn"><span>${esc(earnTab[1])}</span><span class="muted">${inr(eligible)} eligible</span></button>`:''}<div class="menu-divider" role="separator"></div><button type="button" class="action-logout" data-logout="true">Log out</button>`;
+ const html=`<button type="button" class="action-menu-row" data-v="profile"><span>Profile</span><span class="muted">Account details and password</span></button><section class="action-section"><h3>User guide <span class="muted">PDF download</span></h3><div class="guide-links"><button type="button" class="ghost sm" data-guide="web" aria-label="Download the Web and Desktop user guide (PDF)">Web / Desktop</button><button type="button" class="ghost sm" data-guide="mobile" aria-label="Download the Mobile user guide (PDF)">Mobile</button></div></section><section class="action-section"><h3>Training slides <span class="muted">PowerPoint download</span></h3><div class="guide-links"><button type="button" class="ghost sm" data-guide="training" aria-label="Download the Mobile and Android training slides (PowerPoint)">Mobile / Android</button></div></section><section class="action-section"><h3>Notifications <span class="muted">${due.length} due</span></h3>${notices}${due.length>5?'<button type="button" class="ghost sm" data-v="fu">View all follow-ups</button>':''}</section>${earnTab?`<button type="button" class="action-menu-row" data-v="earn"><span>${esc(earnTab[1])}</span><span class="muted">${inr(eligible)} eligible</span></button>`:''}<div class="menu-divider" role="separator"></div><button type="button" class="action-logout" data-logout="true">Log out</button>`;
  return {html,dueCount:due.length}}
 
 const V={};

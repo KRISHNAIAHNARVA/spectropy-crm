@@ -1,8 +1,8 @@
-// User guides (PDF). Each login may download only the guides for its own role. The files sit in
+// User guides (PDF) and training slides (PowerPoint). Each login may download only the files for its own role. The files sit in
 // public/guides, and _middleware.js serves them only through a short-lived signed link, which
 // also works in the phone's browser when the Android app hands the download over.
 const LINK_MS = 5 * 60 * 1000;
-const FORMATS = { web: 'Web', mobile: 'Mobile' };
+const FORMATS = { web: 'Guide-Web.pdf', mobile: 'Guide-Mobile.pdf', training: 'Training-Mobile.pptx' };
 const ROLE_GUIDES = {
   Admin: 'Admin', Channel: 'Channel-Partner', Distributor: 'Channel-Partner',
   Sales: 'Sales-Staff', Telecaller: 'Sales-Staff', PartnerSales: 'Sales-Staff', Freelancer: 'Sales-Staff',
@@ -12,7 +12,7 @@ const enc = new TextEncoder();
 
 export function guideFile(actor, format) {
   const guide = actor?.id === 'u1' ? 'Super-Admin' : Object.hasOwn(ROLE_GUIDES, actor?.role || '') ? ROLE_GUIDES[actor.role] : '';
-  return guide && Object.hasOwn(FORMATS, format) ? `SPECTROPY-CRM-${guide}-Guide-${FORMATS[format]}.pdf` : '';
+  return guide && Object.hasOwn(FORMATS, format) ? `SPECTROPY-CRM-${guide}-${FORMATS[format]}` : '';
 }
 
 const hex = bytes => Array.from(new Uint8Array(bytes), value => value.toString(16).padStart(2, '0')).join('');
@@ -42,7 +42,7 @@ export function isGuidePath(pathname) {
 }
 
 export async function serveGuide(ctx, url) {
-  const file = url.pathname.match(/^\/guides\/([\w-]+\.pdf)$/)?.[1];
+  const file = url.pathname.match(/^\/guides\/([\w-]+\.(?:pdf|pptx))$/)?.[1];
   const expires = url.searchParams.get('expires') || '', signature = url.searchParams.get('signature') || '';
   const valid = file && /^\d{13}$/.test(expires) && Number(expires) > Date.now() && /^[0-9a-f]{64}$/.test(signature) &&
     await crypto.subtle.verify('HMAC', await linkKey(ctx.env.SESSION_SECRET), unhex(signature), payload(file, expires));
