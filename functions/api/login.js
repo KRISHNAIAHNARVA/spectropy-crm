@@ -15,7 +15,8 @@ export async function onRequestPost({ request, env }) {
   const state = await env.DB.prepare('SELECT data FROM crm_state WHERE id = 1').first();
   const user = state ? JSON.parse(state.data).users?.find(item => item.id === account.user_id) : null;
   if (account.user_id !== 'u1' && (!user || !user.active))
-    return Response.json({ error: 'This account is inactive or unavailable' }, { status: 403 });
+    return Response.json({ error: user?.pending ? 'Your account is waiting for approval. Ask your SPECTROPY administrator to approve it.'
+      : 'This account is inactive or unavailable' }, { status: 403 });
   const tok = await makeUserToken(env, account.user_id);
   return Response.json({ ok: true, mustChangePassword: !!account.must_change_password }, {
     headers: { 'Set-Cookie': `sp_session=${tok}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=1209600` }

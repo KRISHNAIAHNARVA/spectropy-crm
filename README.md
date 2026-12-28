@@ -8,6 +8,8 @@ Follow the [GitHub and Cloudflare deployment guide](./DEPLOYMENT_GUIDE.md) step 
 - functions/api/profile.js . signed-in user's profile and password updates
 - functions/api/accounts.js . team account creation and password resets
 - functions/api/password.js . enforces temporary-password changes
+- functions/api/signup.js .. self sign-up; an administrator approves the account on the Team page
+- functions/api/photo.js ... visit selfies, stored outside the CRM document
 - functions/api/state.js ... role-scoped CRM data in D1 (with conflict check)
 - functions/api/tracker.js . Live Tracker: Punch in / GPS points / Punch out and tracking reports
 - functions/_state_access.js . lead visibility and write permissions
@@ -17,6 +19,8 @@ Follow the [GitHub and Cloudflare deployment guide](./DEPLOYMENT_GUIDE.md) step 
 - migrations/0002_superadmin_profile.sql . Super Admin profile table
 - migrations/0003_user_accounts.sql . individual login accounts
 - migrations/0004_field_tracker.sql . Live Tracker sessions and GPS points
+- migrations/0005_user_chat.sql . chat messages
+- migrations/0006_visit_photos.sql . visit selfies
 - android/ ................. Capacitor Android app (loads the live site; background GPS for Live Tracker)
 - wrangler.toml ............ Cloudflare Pages and D1 configuration
 - .dev.vars.example ........ rename to .dev.vars for local testing
@@ -26,7 +30,9 @@ Leads open in a Table view (sortable, optionally grouped) or a Kanban view group
 Reports has ten views — Overview, Pipeline by stage, Sales team, State & district, Programmes & grades, Sources & trends, Follow-ups, Collections, a custom Matrix (any rows × columns × measure) and the Lead list. "Excel (all reports)" downloads a formatted workbook with one sheet per table and the active filters on every sheet; "PDF" prints the current report or all reports in landscape. A lead's programmes and grades come from its current quotation, or from the optional "programmes and grades of interest" on the lead form before it is quoted (logic in `src/lead-report.mjs`, Excel writer in `src/xlsx.mjs`). Lead records include one-tap call, WhatsApp, and SMS links.
 **Live Tracker** (menu item, `/live-tracker`) records field travel from the first Punch in of the day to the last Punch out. Each GPS fix is uploaded in batches (queued offline on the phone), and the server computes distance from them (`src/field-tracker.mjs`): fixes worse than ±100 m, moves under 20 m (GPS drift) and jumps faster than 200 km/h are ignored. Views: Live status (who is tracking now, last location, today's distance; managers can end a forgotten session), Route & GPS log (route sketch, Google Maps link and every point with segment and cumulative distance), and Day-wise, Weekly and Monthly reports with a trend chart (columns, moving average, least-squares trend line), Excel and PDF. Staff see only themselves; Admins with team or all-leads rights see their team; channel partners and distributors see their own sales staff. A session left open is closed at its last GPS fix when the person next punches in. In a web browser GPS runs only while the page is open; the Android app keeps tracking in the background with a visible notification.
 
-The look is shared with SPECTROPY Academy: page colours, icons and heading art are in `src/theme.mjs`, all styles in `src/styles.css`. Desktop navigation uses a floating left dock; on phones it moves to the foot of the screen with four pages and More. Profile, due follow-ups, eligible incentives/commissions, and logout are grouped in the top-right menu.
+The look is shared with SPECTROPY Academy: page colours, icons and heading art are in `src/theme.mjs`, all styles in `src/styles.css`. Desktop navigation uses a floating left dock; on phones it moves to the foot of the screen with four pages and More. Profile, due follow-ups, eligible incentives/commissions, user guide downloads, and logout are grouped in the top-right menu.
+
+User guides: the Word originals are in `docs/user-guides/`, the PDFs in `public/guides/`. After changing a guide, export it to PDF under the same name in `public/guides/`. Each login can download only its own role's guides (`functions/_guides.js`), through a link that works for five minutes; the PDFs are left out of the Android build.
 
 Commands: npm ci · npm run db:local · npm run build · npm run dev:api · npm run dev
 

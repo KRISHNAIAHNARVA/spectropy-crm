@@ -7,8 +7,8 @@
     "build": "vite build",
     "db:local": "wrangler d1 migrations apply spectropy-crm-db --local",
     "db:remote": "wrangler d1 migrations apply spectropy-crm-db --remote",
-    "android:sync": "vite build && cap sync android",
-    "android:release": "vite build && cap sync android && cd android && gradlew.bat assembleRelease bundleRelease"
+    "android:sync": "vite build && node -e \"fs.rmSync('dist/guides',{recursive:true,force:true})\" && cap sync android",
+    "android:release": "vite build && node -e \"fs.rmSync('dist/guides',{recursive:true,force:true})\" && cap sync android && cd android && gradlew.bat assembleRelease bundleRelease"
   },
   "dependencies": {
     "@capacitor-community/background-geolocation": "^2.0.1",

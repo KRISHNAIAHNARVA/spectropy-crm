@@ -249,7 +249,8 @@ export function mergeUserState(existing, incoming, actor) {
   const followupResult = mergeVisibleItems(existing.fu, incoming.fu, followupIds,
     item => item.by === actor.id && leadIds.has(item.lead) && typeof item.note === 'string',
     (before, after) => before.by === actor.id && before.lead === after.lead &&
-      before.type === after.type && before.due === after.due && before.note === after.note);
+      before.type === after.type && before.due === after.due && before.note === after.note &&
+      before.photo === after.photo && before.selfie === after.selfie);
   if (followupResult.error) return followupResult;
 
   let products = existing.products, services = existing.services;

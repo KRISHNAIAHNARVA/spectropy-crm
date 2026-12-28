@@ -1,4 +1,6 @@
-// Every /api request (except login) must carry a valid session cookie.
+import { isGuidePath, serveGuide } from './_guides.js';
+
+// Every /api request (except login and sign-up) must carry a valid session cookie.
 const enc = new TextEncoder();
 async function sign(secret, msg) {
   const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
@@ -25,7 +27,8 @@ async function tokenUser(env, tok) {
 }
 export async function onRequest(ctx) {
   const url = new URL(ctx.request.url);
-  if (!url.pathname.startsWith('/api/') || url.pathname === '/api/login') return ctx.next();
+  if (isGuidePath(url.pathname)) return serveGuide(ctx, url);
+  if (!url.pathname.startsWith('/api/') || url.pathname === '/api/login' || url.pathname === '/api/signup') return ctx.next();
   const tok = (ctx.request.headers.get('Cookie') || '').match(/sp_session=([^;]+)/)?.[1];
   const userId = await tokenUser(ctx.env, tok);
   if (!userId) return Response.json({ error: 'login required' }, { status: 401 });

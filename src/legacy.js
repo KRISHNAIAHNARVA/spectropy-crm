@@ -226,9 +226,21 @@ const bars=(rows,fmt=x=>x)=>{const m=Math.max(1,...rows.map(r=>r[1]));return row
 const stageColors={New:'a2',Contacted:'b1',Meeting:'b2',Demo:'b1',Proposal:'c1',Negotiation:'c1',Won:'a1',Lost:'c2'};
 const stageTag=s=>`<span class="tag ${stageColors[s]||''}">${esc(s)}</span>`;
 const myFu=()=>{const ids=new Set(myLeads().filter(isLeadActive).map(l=>l.id));return S.fu.filter(f=>ids.has(f.lead)&&(can('allLeads')||me().role==='School'||f.by===me().id||L(f.lead)?.to===me().id))};
+async function downloadGuide(format){
+ try{
+  sync('Preparing your user guide…');
+  const r=await fetch(`/api/guide?format=${encodeURIComponent(format)}`),body=await r.json().catch(()=>({}));
+  if(!r.ok||!body.url)throw new Error(body.error||'The server did not return the guide.');
+  const a=document.createElement('a');
+  // The Android app cannot save files. An http address counts as an outside link there, so it opens
+  // in the phone's browser, which switches to https and downloads the PDF.
+  a.href=tracker.native?`http://${location.host}${body.url}`:body.url;
+  a.style.display='none';document.body.appendChild(a);a.click();a.remove();
+  sync(tracker.native?'The user guide opens in your phone’s browser.':'User guide download started.');
+ }catch(error){sync(`Could not download the user guide: ${error instanceof Error?error.message:'Please try again.'}`)}}
 function renderActionMenu(){const due=myFu().filter(f=>!f.done&&f.due<=today).sort((a,b)=>a.due.localeCompare(b.due)),earnTab=tabs().find(x=>x[0]==='earn'),earned=(can('team')&&can('allLeads'))||isPartnerManager()?S.users.flatMap(u=>earnings(u.id)):earnings(me().id),eligible=earned.filter(x=>x.ok&&!x.rel).reduce((sum,x)=>sum+x.amt,0);
  const notices=due.length?due.slice(0,5).map(f=>{const lead=L(f.lead);return `<a class="notification-item" href="${esc(pagePath('leads',f.lead))}" data-open="${esc(f.lead)}"><span class="tag ${f.due<today?'r':''}">${f.due<today?'Overdue':'Due today'}</span><strong>${esc(lead?.school||'Lead')}</strong><span>${esc(f.note||'Follow-up')}</span></a>`}).join(''):'<p class="muted">No follow-ups due today.</p>';
- const html=`<button type="button" class="action-menu-row" data-v="profile"><span>Profile</span><span class="muted">Account details and password</span></button><section class="action-section"><h3>Notifications <span class="muted">${due.length} due</span></h3>${notices}${due.length>5?'<button type="button" class="ghost sm" data-v="fu">View all follow-ups</button>':''}</section>${earnTab?`<button type="button" class="action-menu-row" data-v="earn"><span>${esc(earnTab[1])}</span><span class="muted">${inr(eligible)} eligible</span></button>`:''}<div class="menu-divider" role="separator"></div><button type="button" class="action-logout" data-logout="true">Log out</button>`;
+ const html=`<button type="button" class="action-menu-row" data-v="profile"><span>Profile</span><span class="muted">Account details and password</span></button><section class="action-section"><h3>User guide <span class="muted">PDF download</span></h3><div class="guide-links"><button type="button" class="ghost sm" data-guide="web" aria-label="Download the Web and Desktop user guide (PDF)">Web / Desktop</button><button type="button" class="ghost sm" data-guide="mobile" aria-label="Download the Mobile user guide (PDF)">Mobile</button></div></section><section class="action-section"><h3>Notifications <span class="muted">${due.length} due</span></h3>${notices}${due.length>5?'<button type="button" class="ghost sm" data-v="fu">View all follow-ups</button>':''}</section>${earnTab?`<button type="button" class="action-menu-row" data-v="earn"><span>${esc(earnTab[1])}</span><span class="muted">${inr(eligible)} eligible</span></button>`:''}<div class="menu-divider" role="separator"></div><button type="button" class="action-logout" data-logout="true">Log out</button>`;
  return {html,dueCount:due.length}}
 
 const V={};
@@ -244,7 +256,8 @@ V.dash=()=>{const u=me(),ls=myLeads().filter(l=>u.role==='School'||isLeadActive(
  <div class="panel"><h3>Leads by stage</h3>${bars(STAGES.map(s=>[s,ls.filter(l=>l.stage===s).length]))}</div></div>${teamView()&&tData?trackerMap():''}`};
 /* What waits for this user: only counts from leads they can already see, with a link to the page that settles them. */
 function attentionCard(ls,overdue){const ids=new Set(ls.map(l=>l.id)),planned=new Set(S.fu.filter(f=>!f.done).map(f=>f.lead));
- const rows=[[overdue,'Overdue follow-ups','Their due date has passed','fu'],
+ const rows=[[can('team')?S.users.filter(u=>u.pending&&!u.active).length:0,'New accounts to approve','Tick Active for people you know; delete the others','team'],
+  [overdue,'Overdue follow-ups','Their due date has passed','fu'],
   [can('approve')?S.quotes.filter(x=>ids.has(x.lead)&&x.status==='Pending approval').length:0,'Discounts to approve','Open the lead to approve its quotation','leads'],
   [tabs().some(([k])=>k==='inv')?S.inv.filter(i=>ids.has(i.lead)&&i.due<today&&invPaid(i)<i.amt).length:0,'Overdue invoices','Not fully paid by the due date','inv'],
   [ls.filter(l=>!['Won','Lost'].includes(l.stage)&&!planned.has(l.id)).length,'Open leads with no next step','Add a follow-up to keep them moving','leads']].filter(([n])=>n);
@@ -254,7 +267,7 @@ function trackerMap(){const rows=tUsers().map(u=>{const s=tSessions().filter(x=>
 function renderTrackerMap(){const el=$('teamLiveMap');if(!el||!window.L)return;const points=JSON.parse(el.dataset.points||'[]');if(!points.length){el.innerHTML='<p class="empty">No GPS positions available yet.</p>';return}const map=window.L.map(el).setView([points[0].lat,points[0].lon],6);window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(map);const bounds=[];points.forEach(p=>{const marker=window.L.marker([p.lat,p.lon]).addTo(map);marker.bindPopup(`<b>${esc(p.name)}</b><br>${p.active?'● Tracking':'Last position'}<br>${esc(p.seen?ago(p.seen):'Unknown')}`);bounds.push([p.lat,p.lon])});const fit=()=>{if(bounds.length===1)map.setView(bounds[0],15,{animate:true});else map.fitBounds(bounds,{padding:[32,32],maxZoom:15,animate:true})};fit();map.on('click',()=>{const origin=points[0],waypoints=points.slice(1).map(p=>`${encodeURIComponent(p.name)}@${p.lat},${p.lon}`).join('|');window.open(`https://www.google.com/maps/dir/?api=1&destination=${origin.lat},${origin.lon}&waypoints=${waypoints}&travelmode=driving`,'_blank','noopener');});setTimeout(()=>{map.invalidateSize();fit()},250)}
 V.chat=()=>{const people=S.users.filter(x=>x.id!==currentUserId&&x.active!==false&&x.role!=='School');
  return `${head('Chat','Message a user or call their saved phone number.')}${people.length?`<div class="cards">${people.map(x=>`<article class="tile-card"><div class="person">${avatar(x.name)}<div><b>${esc(x.name)}</b><small>${esc(roleLabel(x))}</small></div></div><div class="f"><button class="hot sm" data-chat-user="${esc(x.id)}" aria-label="Chat with ${esc(x.name)}">Chat</button>${x.phone?`<a class="ghost sm" href="tel:${esc(x.phone)}" aria-label="Call ${esc(x.name)}">Call</a>`:''}</div></article>`).join('')}</div>`:'<p class="empty">No other users available.</p>'}`};
-const fuList=l=>l.length?`<table class="stack"><tbody>${l.sort((a,b)=>a.due.localeCompare(b.due)).map(f=>`<tr><td><span class="tag ${f.done?'g':f.due<today?'r':f.due===today?'y':''}">${f.done?'Done':f.due<today?'Overdue':f.due===today?'Today':f.due}</span></td><td><b>${esc(f.type)}</b> · <a href="${esc(pagePath('leads',f.lead))}" data-open="${esc(f.lead)}">${esc(L(f.lead)?.school)}</a><br>${esc(f.note)}${f.out?`<br><span class="sub">Outcome: ${esc(f.out)}</span>`:''}</td><td class="sub">${esc(uName(f.by))}</td><td>${f.done||me().role==='School'?'':`<button class="ghost sm" data-done="${f.id}">Mark done</button>`}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Nothing here</p>';
+const fuList=l=>l.length?`<table class="stack"><tbody>${l.sort((a,b)=>a.due.localeCompare(b.due)).map(f=>`<tr><td><span class="tag ${f.done?'g':f.due<today?'r':f.due===today?'y':''}">${f.done?'Done':f.due<today?'Overdue':f.due===today?'Today':f.due}</span></td><td><b>${esc(f.type)}</b> · <a href="${esc(pagePath('leads',f.lead))}" data-open="${esc(f.lead)}">${esc(L(f.lead)?.school)}</a><br>${esc(f.note)}${f.out?`<br><span class="sub">Outcome: ${esc(f.out)}</span>`:''}${(f.photo||f.selfie)&&me().role!=='School'?`<br><button class="ghost sm" type="button" data-photo="${esc(f.id)}">View selfie</button>`:''}</td><td class="sub">${esc(uName(f.by))}</td><td>${f.done||me().role==='School'?'':`<button class="ghost sm" data-done="${f.id}">Mark done</button>`}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Nothing here</p>';
 
 /* ---- shared lead filters (Leads views and Reports) ---- */
 const readPref=(name,fallback)=>{try{return {...fallback,...JSON.parse(localStorage.getItem('spectropy.'+name)||'{}')}}catch{return {...fallback}}};
@@ -768,10 +781,10 @@ const partnerVisibilityLabel=user=>{
   .map(admin=>admin.name);
  return names.length?`Selected: ${names.join(', ')}`:'Selected admins';
 };
-const peopleTable=(list,showVisibility=false)=>`<div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Login type</th><th>Phone</th><th>Account / invite</th>${showVisibility?'<th>Admin visibility</th>':''}<th class="n">Rate %</th><th>Active</th><th>Actions</th></tr></thead><tbody>${list.map(u=>`<tr><td><div class="person">${avatar(u.name)}<b>${esc(u.name)}</b></div></td><td>${esc(roleLabel(u))}</td><td>${esc(u.phone)}</td><td>${accountCell(u)}</td>${showVisibility?`<td>${esc(partnerVisibilityLabel(u))}</td>`:''}<td class="n">${u.role==='Admin'||u.role==='School'?'—':`<input type="number" step="0.5" style="width:80px" data-ur="${u.id}" value="${u.rate}" aria-label="Rate">`}</td><td>${u.id==='u1'?'':`<input type="checkbox" data-ua="${u.id}" ${u.active?'checked':''} aria-label="Active">`}</td><td>${u.id==='u1'?'—':`<div class="contact-actions"><button class="ghost sm" data-edit-user="${esc(u.id)}">Edit</button><button class="ghost sm" data-delete-user="${esc(u.id)}">Delete</button></div>`}</td></tr>`).join('')}</tbody></table></div>`;
+const peopleTable=(list,showVisibility=false)=>`<div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Login type</th><th>Phone</th><th>Account / invite</th>${showVisibility?'<th>Admin visibility</th>':''}<th class="n">Rate %</th><th>Active</th><th>Actions</th></tr></thead><tbody>${list.map(u=>`<tr><td><div class="person">${avatar(u.name)}<div><b>${esc(u.name)}</b>${u.pending&&!u.active?'<span class="tag y">Waiting for approval</span>':''}</div></div></td><td>${esc(roleLabel(u))}</td><td>${esc(u.phone)}</td><td>${accountCell(u)}</td>${showVisibility?`<td>${esc(partnerVisibilityLabel(u))}</td>`:''}<td class="n">${u.role==='Admin'||u.role==='School'?'—':`<input type="number" step="0.5" style="width:80px" data-ur="${u.id}" value="${u.rate}" aria-label="Rate">`}</td><td>${u.id==='u1'?'':`<input type="checkbox" data-ua="${u.id}" ${u.active?'checked':''} aria-label="Active">`}</td><td>${u.id==='u1'?'—':`<div class="contact-actions"><button class="ghost sm" data-edit-user="${esc(u.id)}">Edit</button><button class="ghost sm" data-delete-user="${esc(u.id)}">Delete</button></div>`}</td></tr>`).join('')}</tbody></table></div>`;
 V.part=()=>`${head('Channel partners, distributors & freelancers','The people who bring schools to SPECTROPY.',isSuperAdmin()?'<button class="hot" data-add="partner">+ Add partner</button>':'')}<p class="sub">Only the Super Admin can add Channel partners and Distributors. Choose whether each partner is visible to all admins or selected admins; the Super Admin always retains access. Rate % is their commission on the contract value of schools they or their sales staff bring in, paid by the release rules. Users with linked history cannot be deleted; deactivate them instead.</p>${peopleTable(S.users.filter(isPartner),true)}${S.users.some(isPartnerStaff)?`<div class="panel" style="margin-top:16px"><h3>Partner sales staff</h3><p class="sub">Sales staff added by Channel partners and Distributors. Only the Super Admin and Admins allowed to see the partner can view them.</p>${peopleTable(S.users.filter(isPartnerStaff))}</div>`:''}`;
 V.team=()=>{const staff=S.users.filter(u=>!isPartner(u)&&!isPartnerStaff(u));
- return `${head('Team & permissions','Who can sign in, and what each person can do.','<button class="hot" data-add="staff">+ Add user</button>')}<p class="sub">Rate % for staff is their incentive on schools they close. Users with assigned/created leads, follow-ups, incentives, or activity history cannot be deleted; deactivate them instead.</p>${peopleTable(staff)}
+ return `${head('Team & permissions','Who can sign in, and what each person can do.','<button class="hot" data-add="staff">+ Add user</button>')}<p class="sub">Rate % for staff is their incentive on schools they close. Users with assigned/created leads, follow-ups, incentives, or activity history cannot be deleted; deactivate them instead. New accounts from the sign-in page wait here: tick Active to approve.</p>${peopleTable([...staff].sort((a,b)=>(b.pending&&!b.active?1:0)-(a.pending&&!a.active?1:0)))}
  <div class="panel" style="margin-top:16px"><h3>Permissions (turn on or off per person)</h3><div class="scroll"><table class="perm"><thead><tr><th>User</th>${PERMS.map(p=>`<th>${p[1]}</th>`).join('')}</tr></thead><tbody>${S.users.filter(u=>u.role!=='School'&&u.id!=='u1').map(u=>`<tr><td><b>${esc(u.name)}</b><br><span class="sub">${esc(roleLabel(u))}</span></td>${PERMS.map(([k])=>`<td><input type="checkbox" data-pm="${u.id}|${k}" ${u.perms[k]?'checked':''} aria-label="${k}"></td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`};
 
 V.pteam=()=>{const staff=S.users.filter(u=>u.partnerId===me().id);
@@ -908,10 +921,34 @@ function setVisitFields(){
  const section=$('visitCapture');if(!section)return;
  section.hidden=!visit;section.querySelectorAll('input').forEach(input=>{input.disabled=!visit;input.required=visit&&input.name==='selfie'});
 }
-async function fileDataUrl(file){
+/* Makes a camera photo small enough to upload quickly: at most 1024 px, saved as JPEG. */
+async function smallPhoto(file){
  if(!file||!file.size)throw new Error('Take a live selfie before saving the Visit.');
  if(!file.type.startsWith('image/'))throw new Error('The selfie must be an image.');
- return await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('Could not read the selfie.'));reader.readAsDataURL(file)});
+ const url=URL.createObjectURL(file),image=new Image();
+ try{
+  await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(new Error('Could not read this photo. Take it again with the camera.'));image.src=url});
+  const scale=Math.min(1,1024/Math.max(image.naturalWidth,image.naturalHeight)),canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+  const pen=canvas.getContext('2d');pen.fillStyle='#fff';pen.fillRect(0,0,canvas.width,canvas.height);pen.drawImage(image,0,0,canvas.width,canvas.height);
+  let photo='';for(const quality of [.8,.6,.4]){photo=canvas.toDataURL('image/jpeg',quality);if(photo.length<600000)break}
+  return photo;
+ }finally{URL.revokeObjectURL(url)}
+}
+async function uploadSelfie(file){
+ const photo=await smallPhoto(file);let r;
+ try{r=await fetch('/api/photo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({photo})})}
+ catch{throw new Error('The photo could not be sent. Check your internet connection, then select Save again.')}
+ const body=await r.json().catch(()=>({}));
+ if(!r.ok||!body.id)throw new Error(body.error||'The photo could not be saved. Please try again.');
+ return body.id;
+}
+function showVisitPhoto(id){
+ const item=S.fu.find(f=>f.id===id);if(!item)return;
+ const box=document.createElement('dialog');box.className='photo-dlg';box.setAttribute('aria-label','Visit selfie');
+ box.innerHTML=`<img alt="Selfie for the visit to ${esc(L(item.lead)?.school||'the school')}" src="${esc(item.photo?`/api/photo?id=${encodeURIComponent(item.photo)}`:item.selfie)}"><p class="sub">${esc(uName(item.by))} · <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${item.latitude},${item.longitude}`)}" target="_blank" rel="noopener">Open location</a></p><button type="button" class="ghost">Close</button>`;
+ box.querySelector('img').onerror=event=>event.target.replaceWith(Object.assign(document.createElement('p'),{textContent:'The photo could not be loaded.'}));
+ box.querySelector('button').onclick=()=>box.close();box.onclose=()=>box.remove();document.body.append(box);box.showModal();
 }
 function selectedPartnerAdmins(form){
  if(form.adminVisibilityMode==='all')return {mode:'all',adminIds:[]};
@@ -955,7 +992,7 @@ const FORMS={
     log(`Updated lead details for ${lead.school}`);
    }];
  },
- fu:()=>['Add follow-up',fld('type','Type',opts(['Call','Visit','Meeting','WhatsApp','Email','Demo']))+fld('due','Due date','date',today)+fld('note','What to do','textarea')+visitCaptureFields(),async f=>{const item={id:'f'+Date.now(),lead:open,by:me().id,...f,done:false,out:''};if(f.type==='Visit'){if(!Number.isFinite(Number(f.latitude))||!Number.isFinite(Number(f.longitude)))throw new Error('Capture your current location before saving the Visit.');item.selfie=await fileDataUrl(f.selfie);item.latitude=Number(f.latitude);item.longitude=Number(f.longitude);item.accuracy=Number(f.accuracy)}else delete item.selfie;S.fu.push(item);log(`Planned ${f.type} for ${L(open).school} on ${f.due}`)}],
+ fu:()=>['Add follow-up',fld('type','Type',opts(['Call','Visit','Meeting','WhatsApp','Email','Demo']))+fld('due','Due date','date',today)+fld('note','What to do','textarea')+visitCaptureFields(),async f=>{const item={id:'f'+Date.now(),lead:open,by:me().id,...f,done:false,out:''};if(f.type==='Visit'){if(!Number.isFinite(Number(f.latitude))||!Number.isFinite(Number(f.longitude)))throw new Error('Capture your current location before saving the Visit.');item.photo=await uploadSelfie(f.selfie);item.latitude=Number(f.latitude);item.longitude=Number(f.longitude);item.accuracy=Number(f.accuracy)}delete item.selfie;S.fu.push(item);log(`Planned ${f.type} for ${L(open).school} on ${f.due}`)}],
  done:id=>['Follow-up outcome',fld('out','What happened?','textarea')+fld('next','Next follow-up date (optional)','date'),f=>{const x=S.fu.find(y=>y.id===id);x.done=true;x.out=f.out;x.doneOn=today;log(`Completed ${x.type} with ${L(x.lead).school}: ${f.out||'no notes'}`);if(f.next)S.fu.push({id:'f'+Date.now(),lead:x.lead,by:me().id,type:x.type,due:f.next,note:'Follow-up after: '+(f.out||x.note),done:false,out:''})}],
  pay:id=>{const i=S.inv.find(x=>x.id===id);return['Record payment · '+i.no,fld('amt','Amount received (₹)','number',i.amt-invPaid(i))+fld('mode','Mode',opts(['Bank transfer','UPI','Cheque','Cash']))+fld('ref','Reference no.'),f=>{S.pays.push({inv:id,amt:+f.amt||0,date:today,mode:f.mode,ref:f.ref});log(`Recorded ${inr(f.amt)} from ${L(i.lead).school} (${f.mode})`)}]},
  prod:()=>{const subjects=S.subjects||DEFAULT_SUBJECTS;return['Add programme',fld('name','Programme name')+fld('grades','Grades (optional)','text','')+subjects.map((subject,index)=>`<label>${esc(subject)} per student (₹)<input name="price${index}" type="number" min="0" step="0.01" value=""></label>`).join(''),f=>{
@@ -1203,7 +1240,7 @@ function showTemporaryPassword(result){
 }
 $('dlg').addEventListener('close',()=>$('dlg').classList.remove('wide'));
 $('credentialDlg').addEventListener('close',()=>{$('credentialContent').replaceChildren()});
-$('frm').addEventListener('submit',async e=>{e.preventDefault();$('formError').textContent='';try{const result=await cur(Object.fromEntries(new FormData(e.target)));$('dlg').close();render();if(result?.temporaryPassword)showTemporaryPassword(result)}catch(error){$('formError').textContent=error instanceof Error?error.message:'Could not save this change.'}});
+$('frm').addEventListener('submit',async e=>{e.preventDefault();const saveButton=e.submitter;if(saveButton?.disabled)return;if(saveButton)saveButton.disabled=true;$('formError').textContent='';try{const result=await cur(Object.fromEntries(new FormData(e.target)));$('dlg').close();render();if(result?.temporaryPassword)showTemporaryPassword(result)}catch(error){$('formError').textContent=error instanceof Error?error.message:'Could not save this change.'}finally{if(saveButton)saveButton.disabled=false}});
 $('frm').addEventListener('change',e=>{const t=e.target;if(t.id==='leadType')toggleLeadFormSections(t.value);if(t.name==='type')setVisitFields();if(t.id==='svcBasis')setServiceBasisFields();if(t.id==='partnerRole'||t.id==='partnerVisibilityMode')setPartnerVisibilityFields();if(t.dataset.qv){const selection=qDraft?.svc.find(item=>item.id===t.dataset.qv);if(selection){selection.visits=Math.min(1000,Number(t.value)||1);qbTotals({services:false})}}});
 $('frm').addEventListener('input',e=>{const t=e.target;if($('pkgForm')&&['p','group','price'].includes(t.name)){updatePackageReference();return}
  if(t.dataset.pkgVisits){const entry=pkgServices.find(item=>item.id===t.dataset.pkgVisits);if(entry)entry.visits=Number(t.value)||1;return}if(!qDraft||!$('qb'))return;
@@ -1229,6 +1266,8 @@ document.addEventListener('click',async e=>{
   if(e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return; // let the browser open a new tab or window
   e.preventDefault();if(a.dataset.v)go(a.dataset.v);else go(view,a.dataset.open||null);return}
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.photo){showVisitPhoto(d.photo);return}
+ if(d.guide){b.disabled=true;await downloadGuide(d.guide);b.disabled=false;return}
  if(d.chatUser){chatUser=d.chatUser;await openChat();return}
  if(d.logout){try{const r=await fetch('/api/login',{method:'DELETE'});if(!r.ok){sync('Could not log out. Please try again.');return}location.reload()}catch(error){sync(error instanceof Error?`Could not log out: ${error.message}`:'Could not log out. Please try again.')}return}
  if('trkIn' in d){tracker.punchIn().then(()=>loadTracker(true));return}if('trkOut' in d){tracker.punchOut().then(()=>loadTracker(true));return}
@@ -1307,7 +1346,7 @@ document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
  if(d.rs!=null){S.rel[d.rs].share=+t.value;log(`Release stage "${S.rel[d.rs].name}" set to ${t.value}%`);render()}
  if(t.id==='rday'){S.releaseDay=Math.min(28,Math.max(1,+t.value||10));log('Release day set to '+S.releaseDay);render()}
  if(d.ur){const u=S.users.find(x=>x.id===d.ur);u.rate=+t.value;log(`${u.name} rate set to ${u.rate}%`)}
- if(d.ua){const u=S.users.find(x=>x.id===d.ua);u.active=t.checked;log(`${u.name} ${t.checked?'enabled':'disabled'}`);fillMe()}
+ if(d.ua){const u=S.users.find(x=>x.id===d.ua);const approved=u.pending&&t.checked;u.active=t.checked;if(t.checked)delete u.pending;log(`${u.name} ${approved?'approved':t.checked?'enabled':'disabled'}`);fillMe();if(approved)render()}
  if(d.pm){const[u,k]=d.pm.split('|'),x=S.users.find(y=>y.id===u);x.perms[k]=t.checked;log(`${x.name}: "${PERMS.find(p=>p[0]===k)[1]}" ${t.checked?'enabled':'disabled'}`)}});
 document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;render()}});
 /* Filter menus stay open across re-renders while their checkboxes are being ticked. */
@@ -1411,7 +1450,7 @@ const _render=render;render=function(){keepFocus($('main'),_render);queueSave()}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&hasUnsavedChanges())save()});
 window.addEventListener('online',()=>{if(hasUnsavedChanges())save()});
 window.addEventListener('beforeunload',e=>{if(hasUnsavedChanges()||saving){save();e.preventDefault();e.returnValue=''}});
-$('lf').addEventListener('submit',async e=>{e.preventDefault();$('lerr').textContent='';try{const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:$('loginUser').value,password:$('pw').value})}),body=await r.json().catch(()=>({}));
+$('lf').addEventListener('submit',async e=>{e.preventDefault();$('lerr').textContent='';$('lerr').classList.remove('done');try{const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:$('loginUser').value,password:$('pw').value})}),body=await r.json().catch(()=>({}));
  if(!r.ok){$('lerr').textContent=body.error||'Unable to sign in.';return}
  $('login').close();$('pw').value='';if(body.mustChangePassword){$('forceCurrent').value='';$('forceNew').value='';$('forceConfirm').value='';$('forceError').textContent='';$('forcePassword').showModal();$('forceCurrent').focus();return}await load();
  }catch(error){$('lerr').textContent=error instanceof Error?error.message:'Unable to sign in.'}});
@@ -1425,7 +1464,7 @@ $('showSignup').addEventListener('click',()=>{$('login').close();$('signupDlg').
 $('closeSignup').addEventListener('click',()=>{$('signupDlg').close();$('login').showModal()});
 $('showReset').addEventListener('click',()=>{$('login').close();$('resetDlg').showModal()});
 $('closeReset').addEventListener('click',()=>{$('resetDlg').close();$('login').showModal()});
-$('signupForm').addEventListener('submit',async e=>{e.preventDefault();$('signupError').textContent='';try{const r=await fetch('/api/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('signupName').value,email:$('signupEmail').value,password:$('signupPassword').value})}),body=await r.json().catch(()=>({}));if(!r.ok){$('signupError').textContent=body.error||'Could not create account.';return}$('signupDlg').close();await load()}catch(error){$('signupError').textContent=error instanceof Error?error.message:'Could not create account.'}});
+$('signupForm').addEventListener('submit',async e=>{e.preventDefault();$('signupError').textContent='';try{const r=await fetch('/api/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('signupName').value,email:$('signupEmail').value,password:$('signupPassword').value})}),body=await r.json().catch(()=>({}));if(!r.ok){$('signupError').textContent=body.error||'Could not create account.';return}$('signupForm').reset();$('signupDlg').close();$('login').showModal();$('lerr').classList.add('done');$('lerr').textContent='Account created. You can sign in after an administrator approves it.'}catch(error){$('signupError').textContent=error instanceof Error?error.message:'Could not create account.'}});
 if(location.protocol==='file:'||location.hostname.endsWith('claude.ai')||location.hostname.endsWith('claudeusercontent.com')){start(null);sync('Offline demo: changes are not saved')}
 else load();
 }
