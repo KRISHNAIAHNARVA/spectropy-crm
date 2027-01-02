@@ -6,7 +6,8 @@ export default defineConfig({
   publicDir: 'public',
   build: {
     outDir: 'dist',
-    emptyOutDir: true
+    emptyOutDir: true,
+    rollupOptions: { input: ['index.html', 'enquiry.html', 'sales-enquiry.html', 'academic-enquiry.html', 'sample-books-request.html'] }
   },
   server: {
     host: '127.0.0.1',

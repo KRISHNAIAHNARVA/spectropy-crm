@@ -9,6 +9,7 @@ Follow the [GitHub and Cloudflare deployment guide](./DEPLOYMENT_GUIDE.md) step 
 - functions/api/accounts.js . team account creation and password resets
 - functions/api/password.js . enforces temporary-password changes
 - functions/api/signup.js .. self sign-up; an administrator approves the account on the Team page
+- functions/api/enquiry.js . public enquiry forms; Admins read and assign all, staff only their own
 - functions/api/photo.js ... visit selfies, stored outside the CRM document
 - functions/api/state.js ... role-scoped CRM data in D1 (with conflict check)
 - functions/api/tracker.js . Live Tracker: Punch in / GPS points / Punch out and tracking reports
@@ -21,6 +22,7 @@ Follow the [GitHub and Cloudflare deployment guide](./DEPLOYMENT_GUIDE.md) step 
 - migrations/0004_field_tracker.sql . Live Tracker sessions and GPS points
 - migrations/0005_user_chat.sql . chat messages
 - migrations/0006_visit_photos.sql . visit selfies
+- migrations/0007_enquiries.sql . enquiries
 - android/ ................. Capacitor Android app (loads the live site; background GPS for Live Tracker)
 - wrangler.toml ............ Cloudflare Pages and D1 configuration
 - .dev.vars.example ........ rename to .dev.vars for local testing
@@ -29,6 +31,8 @@ Leads open in a Table view (sortable, optionally grouped) or a Kanban view group
 
 Reports has ten views — Overview, Pipeline by stage, Sales team, State & district, Programmes & grades, Sources & trends, Follow-ups, Collections, a custom Matrix (any rows × columns × measure) and the Lead list. "Excel (all reports)" downloads a formatted workbook with one sheet per table and the active filters on every sheet; "PDF" prints the current report or all reports in landscape. A lead's programmes and grades come from its current quotation, or from the optional "programmes and grades of interest" on the lead form before it is quoted (logic in `src/lead-report.mjs`, Excel writer in `src/xlsx.mjs`). Lead records include one-tap call, WhatsApp, and SMS links.
 **Live Tracker** (menu item, `/live-tracker`) records field travel from the first Punch in of the day to the last Punch out. Each GPS fix is uploaded in batches (queued offline on the phone), and the server computes distance from them (`src/field-tracker.mjs`): fixes worse than ±100 m, moves under 20 m (GPS drift) and jumps faster than 200 km/h are ignored. Views: Live status (who is tracking now, last location, today's distance; managers can end a forgotten session), Route & GPS log (route sketch, Google Maps link and every point with segment and cumulative distance), and Day-wise, Weekly and Monthly reports with a trend chart (columns, moving average, least-squares trend line), Excel and PDF. Staff see only themselves; Admins with team or all-leads rights see their team; channel partners and distributors see their own sales staff. A session left open is closed at its last GPS fix when the person next punches in. In a web browser GPS runs only while the page is open; the Android app keeps tracking in the background with a visible notification.
+
+**Enquiry forms** are three public pages, no login: `/sales-enquiry`, `/academic-enquiry` and `/sample-books-request`. `/enquiry` links to all three. Every active Admin, and the Super Admin, sees each submission under Enquiries (`/enquiries`), with a count on the profile menu and dashboard, and can assign it to any active user except a school login. Other staff see and update only the enquiries assigned to them. The app checks for new ones once a minute while it is open; it does not send email. The fields and their checks are all in `src/enquiry-forms.mjs`. Apply migration `0007_enquiries.sql` before deploying.
 
 The look is shared with SPECTROPY Academy: page colours, icons and heading art are in `src/theme.mjs`, all styles in `src/styles.css`. Desktop navigation uses a floating left dock; on phones it moves to the foot of the screen with four pages and More. Profile, due follow-ups, eligible incentives/commissions, user guide downloads, and logout are grouped in the top-right menu.
 

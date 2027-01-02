@@ -107,7 +107,7 @@ export default function App() {
           ref={actionToggleRef}
           className="action-toggle"
           type="button"
-          aria-label={`${actionOpen ? 'Close' : 'Open'} profile and alerts menu${ui.dueCount ? `, ${ui.dueCount} follow-ups due` : ''}`}
+          aria-label={`${actionOpen ? 'Close' : 'Open'} profile and alerts menu${ui.dueCount ? `, ${ui.dueCount} waiting` : ''}`}
           aria-controls="actionMenu"
           aria-expanded={actionOpen}
           onClick={() => setActionOpen(open => !open)}

@@ -8,6 +8,7 @@ import { xlsxBytes } from './xlsx.mjs';
 import { distanceSeries, movingAverage, periodKey, periodLabel, routeMapUrl, sessionMs, summarizeSessions, trend } from './field-tracker.mjs';
 import { createTracker } from './tracker-client.js';
 import { fitQuotation, quotationHtml } from './quotation-print.mjs';
+import { ENQUIRY_FORMS, ENQUIRY_STATUSES, enquiryRows } from './enquiry-forms.mjs';
 import { avatar, icon, pageHead, statTile } from './theme.mjs';
 {
 const $=i=>document.getElementById(i);
@@ -105,7 +106,7 @@ const SEED=()=>({v:3,
  log:[]});
 let S,view='dash',open=null,q='',currentUserId='u1',accounts=[],teamSchools=[],profile={email:'',name:'',phone:'',avatarDataUrl:''},profileMessage='';
 /* ---- pages: every menu item has its own address; navigation renders in place without reloading ---- */
-const ROUTES={dash:'/dashboard',leads:'/leads',fu:'/follow-ups',tracker:'/live-tracker',chat:'/chat',inv:'/invoices',quotes:'/quotations',earn:'/incentives',rep:'/reports',log:'/activity-log',cat:'/catalog',part:'/partners',team:'/team',pteam:'/my-sales-team',profile:'/profile'};
+const ROUTES={dash:'/dashboard',leads:'/leads',fu:'/follow-ups',tracker:'/live-tracker',chat:'/chat',enq:'/enquiries',inv:'/invoices',quotes:'/quotations',earn:'/incentives',rep:'/reports',log:'/activity-log',cat:'/catalog',part:'/partners',team:'/team',pteam:'/my-sales-team',profile:'/profile'};
 const pagePath=(v,o)=>o?`/leads/${encodeURIComponent(o)}`:ROUTES[v]||ROUTES.dash;
 function readRoute(){
  const path=location.pathname.replace(/\/+$/,'')||'/',lead=path.match(/^\/leads\/([^/]+)$/);
@@ -125,6 +126,10 @@ const me=()=>S.users.find(u=>u.id===currentUserId)||S.users[0];
 const SCOPED_PARTNER_PERMS=['allLeads','assign','invoices','reports'];
 const can=k=>!!me().perms[k]||(ADMIN_SCOPED_PARTNER.includes(me().role)&&SCOPED_PARTNER_PERMS.includes(k));
 const isSuperAdmin=()=>currentUserId==='u1';
+/* Enquiries from the public forms go to every Admin, whatever their other permissions are. */
+const isAdmin=()=>isSuperAdmin()||me().role==='Admin';
+/* Other staff see only the enquiries assigned to them. */
+const seesEnquiries=()=>me().role!=='School';
 const isAdminScopedPartner=user=>ADMIN_SCOPED_PARTNER.includes(user?.role);
 const uName=id=>S.users.find(u=>u.id===id)?.name||'—';
 const leadType=lead=>lead?.type==='Existing'?'Existing':'New';
@@ -201,6 +206,7 @@ const nextRelease=()=>{const d=new Date();if(d.getDate()>S.releaseDay)d.setMonth
 function myLeads(){const u=me();if(u.role==='School')return S.leads.filter(l=>l.id===u.lead);if(can('allLeads'))return S.leads;return S.leads.filter(l=>l.to===u.id||l.by===u.id)}
 function tabs(){const u=me();if(u.role==='School')return[['dash','Overview'],['quotes','Quotations'],['inv','Invoices'],['fu','Follow-ups']];
  const t=[['dash','Dashboard'],['leads','Leads'],['fu','Follow-ups'],['tracker','Live Tracker'],['chat','Chat']];
+ if(seesEnquiries())t.push(['enq','Enquiries']);
  if(can('invoices')||can('allLeads'))t.push(['inv','Invoices']);
  if(u.rate||(can('team')&&can('allLeads'))||isPartnerManager())t.push(['earn',isPartnerManager()?'Team commission & incentives':isPartner(u)?'My commission':can('team')?'Incentives & commission':'My incentive']);
  if(can('reports'))t.push(['rep','Reports'],['log','Activity log']);
@@ -241,8 +247,8 @@ async function downloadGuide(format){
  }catch(error){sync(`Could not download the ${name}: ${error instanceof Error?error.message:'Please try again.'}`)}}
 function renderActionMenu(){const due=myFu().filter(f=>!f.done&&f.due<=today).sort((a,b)=>a.due.localeCompare(b.due)),earnTab=tabs().find(x=>x[0]==='earn'),earned=(can('team')&&can('allLeads'))||isPartnerManager()?S.users.flatMap(u=>earnings(u.id)):earnings(me().id),eligible=earned.filter(x=>x.ok&&!x.rel).reduce((sum,x)=>sum+x.amt,0);
  const notices=due.length?due.slice(0,5).map(f=>{const lead=L(f.lead);return `<a class="notification-item" href="${esc(pagePath('leads',f.lead))}" data-open="${esc(f.lead)}"><span class="tag ${f.due<today?'r':''}">${f.due<today?'Overdue':'Due today'}</span><strong>${esc(lead?.school||'Lead')}</strong><span>${esc(f.note||'Follow-up')}</span></a>`}).join(''):'<p class="muted">No follow-ups due today.</p>';
- const html=`<button type="button" class="action-menu-row" data-v="profile"><span>Profile</span><span class="muted">Account details and password</span></button><section class="action-section"><h3>User guide <span class="muted">PDF download</span></h3><div class="guide-links"><button type="button" class="ghost sm" data-guide="web" aria-label="Download the Web and Desktop user guide (PDF)">Web / Desktop</button><button type="button" class="ghost sm" data-guide="mobile" aria-label="Download the Mobile user guide (PDF)">Mobile</button></div></section><section class="action-section"><h3>Training slides <span class="muted">PowerPoint download</span></h3><div class="guide-links"><button type="button" class="ghost sm" data-guide="training" aria-label="Download the Mobile and Android training slides (PowerPoint)">Mobile / Android</button></div></section><section class="action-section"><h3>Notifications <span class="muted">${due.length} due</span></h3>${notices}${due.length>5?'<button type="button" class="ghost sm" data-v="fu">View all follow-ups</button>':''}</section>${earnTab?`<button type="button" class="action-menu-row" data-v="earn"><span>${esc(earnTab[1])}</span><span class="muted">${inr(eligible)} eligible</span></button>`:''}<div class="menu-divider" role="separator"></div><button type="button" class="action-logout" data-logout="true">Log out</button>`;
- return {html,dueCount:due.length}}
+ const html=`<button type="button" class="action-menu-row" data-v="profile"><span>Profile</span><span class="muted">Account details and password</span></button><section class="action-section"><h3>User guide <span class="muted">PDF download</span></h3><div class="guide-links"><button type="button" class="ghost sm" data-guide="web" aria-label="Download the Web and Desktop user guide (PDF)">Web / Desktop</button><button type="button" class="ghost sm" data-guide="mobile" aria-label="Download the Mobile user guide (PDF)">Mobile</button></div></section><section class="action-section"><h3>Training slides <span class="muted">PowerPoint download</span></h3><div class="guide-links"><button type="button" class="ghost sm" data-guide="training" aria-label="Download the Mobile and Android training slides (PowerPoint)">Mobile / Android</button></div></section>${seesEnquiries()&&enqNew?`<button type="button" class="action-menu-row" data-v="enq"><span>New enquiries</span><span class="muted">${enqNew} waiting for a reply</span></button>`:''}<a class="action-menu-row" href="/enquiry" target="_blank" rel="noopener"><span>Enquiry forms</span><span class="muted">Sales, academic and sample books</span></a><section class="action-section"><h3>Notifications <span class="muted">${due.length} due</span></h3>${notices}${due.length>5?'<button type="button" class="ghost sm" data-v="fu">View all follow-ups</button>':''}</section>${earnTab?`<button type="button" class="action-menu-row" data-v="earn"><span>${esc(earnTab[1])}</span><span class="muted">${inr(eligible)} eligible</span></button>`:''}<div class="menu-divider" role="separator"></div><button type="button" class="action-logout" data-logout="true">Log out</button>`;
+ return {html,dueCount:due.length+(seesEnquiries()?enqNew:0)}}
 
 const V={};
 V.dash=()=>{const u=me(),ls=myLeads().filter(l=>u.role==='School'||isLeadActive(l)),fu=myFu().filter(f=>!f.done);
@@ -258,6 +264,7 @@ V.dash=()=>{const u=me(),ls=myLeads().filter(l=>u.role==='School'||isLeadActive(
 /* What waits for this user: only counts from leads they can already see, with a link to the page that settles them. */
 function attentionCard(ls,overdue){const ids=new Set(ls.map(l=>l.id)),planned=new Set(S.fu.filter(f=>!f.done).map(f=>f.lead));
  const rows=[[can('team')?S.users.filter(u=>u.pending&&!u.active).length:0,'New accounts to approve','Tick Active for people you know; delete the others','team'],
+  [seesEnquiries()?enqNew:0,'New enquiries',isAdmin()?'Sent from the public enquiry forms':'Assigned to you','enq'],
   [overdue,'Overdue follow-ups','Their due date has passed','fu'],
   [can('approve')?S.quotes.filter(x=>ids.has(x.lead)&&x.status==='Pending approval').length:0,'Discounts to approve','Open the lead to approve its quotation','leads'],
   [tabs().some(([k])=>k==='inv')?S.inv.filter(i=>ids.has(i.lead)&&i.due<today&&invPaid(i)<i.amt).length:0,'Overdue invoices','Not fully paid by the due date','inv'],
@@ -268,6 +275,35 @@ function trackerMap(){const rows=tUsers().map(u=>{const s=tSessions().filter(x=>
 function renderTrackerMap(){const el=$('teamLiveMap');if(!el||!window.L)return;const points=JSON.parse(el.dataset.points||'[]');if(!points.length){el.innerHTML='<p class="empty">No GPS positions available yet.</p>';return}const map=window.L.map(el).setView([points[0].lat,points[0].lon],6);window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(map);const bounds=[];points.forEach(p=>{const marker=window.L.marker([p.lat,p.lon]).addTo(map);marker.bindPopup(`<b>${esc(p.name)}</b><br>${p.active?'● Tracking':'Last position'}<br>${esc(p.seen?ago(p.seen):'Unknown')}`);bounds.push([p.lat,p.lon])});const fit=()=>{if(bounds.length===1)map.setView(bounds[0],15,{animate:true});else map.fitBounds(bounds,{padding:[32,32],maxZoom:15,animate:true})};fit();map.on('click',()=>{const origin=points[0],waypoints=points.slice(1).map(p=>`${encodeURIComponent(p.name)}@${p.lat},${p.lon}`).join('|');window.open(`https://www.google.com/maps/dir/?api=1&destination=${origin.lat},${origin.lon}&waypoints=${waypoints}&travelmode=driving`,'_blank','noopener');});setTimeout(()=>{map.invalidateSize();fit()},250)}
 V.chat=()=>{const people=S.users.filter(x=>x.id!==currentUserId&&x.active!==false&&x.role!=='School');
  return `${head('Chat','Message a user or call their saved phone number.')}${people.length?`<div class="cards">${people.map(x=>`<article class="tile-card"><div class="person">${avatar(x.name)}<div><b>${esc(x.name)}</b><small>${esc(roleLabel(x))}</small></div></div><div class="f"><button class="hot sm" data-chat-user="${esc(x.id)}" aria-label="Chat with ${esc(x.name)}">Chat</button>${x.phone?`<a class="ghost sm" href="tel:${esc(x.phone)}" aria-label="Call ${esc(x.name)}">Call</a>`:''}</div></article>`).join('')}</div>`:'<p class="empty">No other users available.</p>'}`};
+/* ---- enquiries from the public forms (/enquiry); kept on the server apart from the CRM document ---- */
+let enqData=null,enqNew=0,enqError='',enqUi={type:'',status:'open',person:'',q:''};
+async function loadEnquiries(){if(!online||!S||!seesEnquiries())return;
+ try{const r=await fetch('/api/enquiry'),j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||`HTTP ${r.status}`);
+  const changed=!!enqError||JSON.stringify(j)!==JSON.stringify(enqData);enqData=j;enqNew=j.newCount;enqError='';if(changed)render()
+ }catch(error){const message=error instanceof Error?error.message:'Please try again.';if(message!==enqError){enqError=message;render()}}}
+setInterval(()=>{if(document.visibilityState==='visible')loadEnquiries()},60000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')loadEnquiries()});
+async function changeEnquiry(id,change,done){
+ try{const r=await fetch('/api/enquiry',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,...change})}),j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||`HTTP ${r.status}`);
+  sync(done)
+ }catch(error){sync(`Could not change the enquiry: ${error instanceof Error?error.message:'Please try again.'}`);enqData=null}
+ await loadEnquiries()}
+/* Everyone active who can work on an enquiry, grouped by role. The present person stays listed even if switched off since. */
+function assigneeOptions(x){const people=S.users.filter(u=>u.role!=='School'&&(u.active!==false||u.id===x.assignedTo)),roles=[...new Set([...Object.keys(ROLES),...people.map(u=>u.role)])];
+ return `<option value="">Not assigned</option>${x.assignedTo&&!people.some(u=>u.id===x.assignedTo)?`<option value="${esc(x.assignedTo)}" selected>Another user</option>`:''}${roles.map(role=>{const list=people.filter(u=>u.role===role);return list.length?`<optgroup label="${esc(ROLES[role]||role)}">${list.map(u=>`<option value="${esc(u.id)}"${u.id===x.assignedTo?' selected':''}>${esc(u.name)}${u.id===currentUserId?' (me)':''}${u.active===false?' (inactive)':''}</option>`).join('')}</optgroup>`:''}).join('')}`}
+function enquiryCard(x){const form=ENQUIRY_FORMS[x.type],d=x.details;
+ return `<article class="panel enq-card" data-hue="${form.hue}"><div class="bar2"><div class="person">${avatar(d.person)}<div><b>${esc(d.school||d.person)}</b><small>${esc([d.school?d.person:'',d.role,d.area,d.city].filter(Boolean).join(' · '))}</small></div></div><div class="f enq-controls">${isAdmin()?`<label>Assigned to<select data-enq-assign="${esc(x.id)}">${assigneeOptions(x)}</select></label>`:''}<label>Status<select data-enq-status="${esc(x.id)}">${ENQUIRY_STATUSES.map(s=>`<option${s===x.status?' selected':''}>${s}</option>`).join('')}</select></label></div></div>
+ <p class="sub"><b>${form.title}</b> · ${esc(x.id)} · ${esc(new Date(x.createdAt).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}))}${x.updatedBy?` · ${x.status} by ${esc(x.updatedBy)}`:''}</p>
+ <dl>${enquiryRows(x.type,d).map(([label,value])=>`<div${value.length>70?' class="long"':''}><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
+ <div class="f">${contactActions({person:d.person,school:d.school,phone:d.phone})}${d.email?`<div class="contact-actions"><a href="mailto:${esc(encodeURIComponent(d.email))}">Email</a></div>`:''}</div></article>`}
+V.enq=()=>{const all=enqData?.enquiries||[],text=enqUi.q.trim().toLowerCase();
+ const rows=all.filter(x=>(!enqUi.type||x.type===enqUi.type)&&(!enqUi.person||(enqUi.person==='none'?!x.assignedTo:x.assignedTo===currentUserId))&&(enqUi.status==='all'||(enqUi.status==='open'?x.status!=='Closed':x.status===enqUi.status))&&(!text||[x.id,...enquiryRows(x.type,x.details).map(r=>r[1])].join(' ').toLowerCase().includes(text)));
+ return `${head('Enquiries',isAdmin()?'Requests sent from the public forms. Every Admin sees them here.':'Requests from the public forms that an Admin assigned to you.','<a class="ghost" href="/enquiry" target="_blank" rel="noopener">Open the forms</a>')}
+ <div class="panel"><h3>Share a form</h3><div class="f">${Object.entries(ENQUIRY_FORMS).map(([key,form])=>`<button type="button" class="ghost sm" data-enq-link="${key}">Copy ${form.title} link</button>`).join('')}</div></div>
+ <div class="panel filter-panel"><div class="filter-row"><label class="grow">Search<input id="enqSearch" type="search" value="${esc(enqUi.q)}" placeholder="Name, school, phone or reference"></label>
+ <label>Form<select id="enqType"><option value="">All forms</option>${Object.entries(ENQUIRY_FORMS).map(([key,form])=>`<option value="${key}"${enqUi.type===key?' selected':''}>${form.title}</option>`).join('')}</select></label>
+ <label>Status<select id="enqStatusFilter">${[['open','New and in progress'],...ENQUIRY_STATUSES.map(s=>[s,s]),['all','All']].map(([key,label])=>`<option value="${key}"${enqUi.status===key?' selected':''}>${label}</option>`).join('')}</select></label>${isAdmin()?`<label>Assigned to<select id="enqPerson">${[['','Anyone'],['none','Not assigned'],['me','Me']].map(([key,label])=>`<option value="${key}"${enqUi.person===key?' selected':''}>${label}</option>`).join('')}</select></label>`:''}</div></div>
+ ${enqError?`<p class="empty">Could not load enquiries: ${esc(enqError)}</p>`:!enqData?'<p class="empty">Loading enquiries…</p>':`${enqData.total>all.length?`<p class="sub">Showing the latest ${all.length} of ${enqData.total} enquiries.</p>`:''}${rows.map(enquiryCard).join('')||`<p class="empty">${all.length?'No enquiries match these filters.':isAdmin()?'No enquiries yet. Share a form link to receive the first one.':'No enquiries are assigned to you yet.'}</p>`}`}`};
 const fuList=l=>l.length?`<table class="stack"><tbody>${l.sort((a,b)=>a.due.localeCompare(b.due)).map(f=>`<tr><td><span class="tag ${f.done?'g':f.due<today?'r':f.due===today?'y':''}">${f.done?'Done':f.due<today?'Overdue':f.due===today?'Today':f.due}</span></td><td><b>${esc(f.type)}</b> · <a href="${esc(pagePath('leads',f.lead))}" data-open="${esc(f.lead)}">${esc(L(f.lead)?.school)}</a><br>${esc(f.note)}${f.out?`<br><span class="sub">Outcome: ${esc(f.out)}</span>`:''}${(f.photo||f.selfie)&&me().role!=='School'?`<br><button class="ghost sm" type="button" data-photo="${esc(f.id)}">View selfie</button>`:''}</td><td class="sub">${esc(uName(f.by))}</td><td>${f.done||me().role==='School'?'':`<button class="ghost sm" data-done="${f.id}">Mark done</button>`}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Nothing here</p>';
 
 /* ---- shared lead filters (Leads views and Reports) ---- */
@@ -1269,6 +1305,7 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.photo){showVisitPhoto(d.photo);return}
  if(d.guide){b.disabled=true;await downloadGuide(d.guide);b.disabled=false;return}
+ if(d.enqLink){const link=`${location.origin}${ENQUIRY_FORMS[d.enqLink].path}`;try{await navigator.clipboard.writeText(link);sync(`Link copied: ${link}`)}catch{prompt('Copy this link',link)}return}
  if(d.chatUser){chatUser=d.chatUser;await openChat();return}
  if(d.logout){try{const r=await fetch('/api/login',{method:'DELETE'});if(!r.ok){sync('Could not log out. Please try again.');return}location.reload()}catch(error){sync(error instanceof Error?`Could not log out: ${error.message}`:'Could not log out. Please try again.')}return}
  if('trkIn' in d){tracker.punchIn().then(()=>loadTracker(true));return}if('trkOut' in d){tracker.punchOut().then(()=>loadTracker(true));return}
@@ -1323,6 +1360,9 @@ document.addEventListener('click',async e=>{
  if(d.qacc){const x=S.quotes.find(y=>y.id===d.qacc),l=L(x.lead);S.quotes.filter(y=>y.lead===x.lead&&y.status==='Accepted').forEach(y=>y.status='Superseded');x.status='Accepted';l.stage='Won';makeInvoices(l.id);log(`${l.school} accepted quotation v${x.ver} (${inr(calcQ(x).total)}); invoices created`);render()}
  if(d.rel){S.released[d.rel]=today;log('Released payout '+d.rel.split('|').map((v,i)=>i===0?uName(v):i===1?L(v)?.school:S.rel[v]?.name).join(' · '));render()}});
 document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
+ if(d.enqStatus){changeEnquiry(d.enqStatus,{status:t.value},`Enquiry ${d.enqStatus} is now ${t.value}`);return}
+ if(d.enqAssign){changeEnquiry(d.enqAssign,{assignedTo:t.value},t.value?`Enquiry ${d.enqAssign} is assigned to ${uName(t.value)}`:`Enquiry ${d.enqAssign} is no longer assigned`);return}
+ if(['enqType','enqStatusFilter','enqPerson'].includes(t.id)){enqUi[{enqType:'type',enqStatusFilter:'status',enqPerson:'person'}[t.id]]=t.value;return render()}
  if(t.id==='leadCsv'){handleLeadCsv(t);return}
  if(t.id==='flu')render();
  if(['trkUser','trkPreset','trkFrom','trkTo','trkLogUser','trkLogDay'].includes(t.id)){const k={trkUser:'user',trkPreset:'preset',trkFrom:'from',trkTo:'to',trkLogUser:'logUser',trkLogDay:'logDay'}[t.id];trackUi[k]=t.value;if(t.id==='trkPreset'&&t.value==='custom'){trackUi.from||=day(-29);trackUi.to||=today}if((t.id==='trkFrom'||t.id==='trkTo')&&trackUi.from>trackUi.to)[trackUi.from,trackUi.to]=[trackUi.to,trackUi.from];writePref('trackerView',trackUi);loadTracker();return render()}
@@ -1349,7 +1389,7 @@ document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
  if(d.ur){const u=S.users.find(x=>x.id===d.ur);u.rate=+t.value;log(`${u.name} rate set to ${u.rate}%`)}
  if(d.ua){const u=S.users.find(x=>x.id===d.ua);const approved=u.pending&&t.checked;u.active=t.checked;if(t.checked)delete u.pending;log(`${u.name} ${approved?'approved':t.checked?'enabled':'disabled'}`);fillMe();if(approved)render()}
  if(d.pm){const[u,k]=d.pm.split('|'),x=S.users.find(y=>y.id===u);x.perms[k]=t.checked;log(`${x.name}: "${PERMS.find(p=>p[0]===k)[1]}" ${t.checked?'enabled':'disabled'}`)}});
-document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;render()}});
+document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;render()}if(e.target.id==='enqSearch'){enqUi.q=e.target.value;render()}});
 /* Filter menus stay open across re-renders while their checkboxes are being ticked. */
 document.addEventListener('toggle',e=>{const x=e.target;if(!x.matches?.('details.ms'))return;
  if(x.open){openMs=x.dataset.ms;document.querySelectorAll('details.ms[open]').forEach(y=>{if(y!==x)y.open=false})}else if(openMs===x.dataset.ms)openMs=null},true);
@@ -1416,7 +1456,7 @@ async function load(notice){online=true;const r=await fetch('/api/state');if(r.s
  if(profile.userId==='u1'||profile.permissions?.team||ADMIN_SCOPED_PARTNER.includes(profile.role)){
   const ar=await fetch('/api/accounts');if(!ar.ok)throw new Error(`Could not load team accounts (${ar.status})`);const accountInfo=await ar.json();accounts=accountInfo.accounts||[];teamSchools=accountInfo.schools||[];
  }else{accounts=[];teamSchools=[]}
- fillMe();render();sync(notice||'Saved · all changes are stored online');loadTracker(true)}
+ fillMe();render();sync(notice||'Saved · all changes are stored online');loadTracker(true);loadEnquiries()}
 const hasUnsavedChanges=()=>online&&!!S&&JSON.stringify(S)!==last;
 /* Saves run one at a time: overlapping PUTs with the same rev would conflict with each other. */
 function save(){clearTimeout(timer);
