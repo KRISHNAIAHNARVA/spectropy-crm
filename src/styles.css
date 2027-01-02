@@ -149,8 +149,8 @@ main>.scroll{margin-bottom:18px;padding:14px;border:1px solid #e1e9f4;border-rad
 .perm td{text-align:center}.perm td:first-child{text-align:start}
 
 /* enquiries */
-.enq-card .bar2{margin-bottom:6px}.enq-card .bar2>.f{flex:none}.enq-card dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:12px 20px;margin:0 0 12px}@media(max-width:760px){.enq-card dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .enq-controls label{display:grid;gap:3px;color:var(--mute);font-size:13px;font-weight:600}.enq-controls select{max-width:230px;color:var(--ink);font-weight:400}
+.enq-card .bar2{margin-bottom:6px}.enq-card .bar2>.f{flex:none}.enq-card dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:12px 20px;margin:0 0 12px}@media(max-width:760px){.enq-card dl{grid-template-columns:repeat(2,minmax(0,1fr))}.enq-card .bar2>.enq-controls{flex:1 1 100%}.enq-controls label{flex:1 1 0}.enq-controls select{width:100%;max-width:none}}
 .enq-card .long{grid-column:1/-1}.enq-card dt{color:var(--mute);font-size:13px}.enq-card dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
 a.action-menu-row{border-radius:10px;font-weight:600;text-decoration:none}
 

@@ -36,9 +36,11 @@ Reports has ten views — Overview, Pipeline by stage, Sales team, State & distr
 
 The look is shared with SPECTROPY Academy: page colours, icons and heading art are in `src/theme.mjs`, all styles in `src/styles.css`. Desktop navigation uses a floating left dock; on phones it moves to the foot of the screen with four pages and More. Profile, due follow-ups, eligible incentives/commissions, user guide downloads, and logout are grouped in the top-right menu.
 
-User guides: the Word originals are in `docs/user-guides/`, the PDFs in `public/guides/`. After changing a guide, export it to PDF under the same name in `public/guides/`. Each login can download only its own role's guides (`functions/_guides.js`), through a link that works for five minutes; the files are left out of the Android build. The training slides (PowerPoint, one file for each role) are in `public/guides/` and use the same protected links; the deck for all users is in `docs/presentations/` and is not served.
+User guides: the Word originals are in `docs/user-guides/`, the PDFs in `public/guides/`. After changing a guide, export it to PDF under the same name in `public/guides/`. Each login can download only its own role's guides (`functions/_guides.js`), through a link that works for five minutes; the files, and the app downloads, are left out of the Android build. The training slides (PowerPoint, one file for each role) are in `public/guides/` and use the same protected links; the deck for all users is in `docs/presentations/` and is not served.
 
 Commands: npm ci · npm run db:local · npm run build · npm run dev:api · npm run dev
+
+iPhone, iPad and computers: the site is an installable web app (`public/manifest.webmanifest`). `/install` has the steps, including Add to Home Screen. `public/sw.js` only shows `offline.html` when the site cannot be reached; it never caches CRM data. iOS has no background GPS for web apps, so Live Tracker there needs the CRM open with the screen on.
 
 Android app: `capacitor.config.json` sets `server.url` to the live site (`https://spectropy-crm.pages.dev`; change it if the site uses another address, then rebuild). Build with `npm run android:release` (needs JDK 21 and the Android SDK, platform 37; set `sdk.dir` in `android/local.properties`). Release signing reads `android/keystore.properties`, which is never committed; keep the keystore and its passwords backed up, because app updates must be signed with the same key. Copy the APK and AAB to `public/downloads/` before deploying so the sign-in page's download links work.
 

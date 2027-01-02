@@ -4,7 +4,8 @@
   "webDir": "dist",
   "server": {
     "url": "https://spectropy-crm.pages.dev",
-    "cleartext": false
+    "cleartext": false,
+    "errorPath": "offline.html"
   },
   "android": {
     "useLegacyBridge": true
